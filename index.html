@@ -318,7 +318,7 @@
       <div class="modal-header">
         <div class="modal-title-group">
           <h3>Add Web Link / URL</h3>
-          <span>Paste a web URL to fetch page content via CORS proxy</span>
+          <span>Paste a web URL to fetch title, image, and dates via CORS proxy</span>
         </div>
         <button class="modal-close" id="urlModalClose">&times;</button>
       </div>
@@ -544,7 +544,7 @@
       return null;
     }
 
-    // --- CORS PROXY FETCHING ENGINE ---
+    // --- RICH METADATA CORS PROXY FETCHING ENGINE ---
     async function fetchUrlViaCorsProxy(targetUrl) {
       try {
         const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
@@ -557,27 +557,44 @@
         const parser = new DOMParser();
         const doc = parser.parseFromString(data.contents, 'text/html');
 
-        const title = doc.querySelector('title')?.innerText || 
-                      doc.querySelector('meta[property="og:title"]')?.getAttribute('content') || 
-                      doc.querySelector('meta[name="twitter:title"]')?.getAttribute('content');
+        const getMeta = (props) => {
+          for (const prop of props) {
+            const el = doc.querySelector(`meta[property="${prop}"], meta[name="${prop}"]`);
+            if (el && el.getAttribute('content')) return el.getAttribute('content').trim();
+          }
+          return null;
+        };
 
-        const description = doc.querySelector('meta[name="description"]')?.getAttribute('content') || 
-                            doc.querySelector('meta[property="og:description"]')?.getAttribute('content');
+        const title = getMeta(['og:title', 'twitter:title']) || doc.querySelector('title')?.innerText;
+        const description = getMeta(['og:description', 'twitter:description', 'description']);
+        const imageUrl = getMeta(['og:image', 'twitter:image', 'og:image:secure_url']);
+        const siteName = getMeta(['og:site_name']);
+        const publishedDate = getMeta(['article:published_time', 'pubdate', 'date']);
 
-        const dateMeta = doc.querySelector('meta[property="article:published_time"]')?.getAttribute('content') ||
-                         doc.querySelector('meta[name="pubdate"]')?.getAttribute('content') ||
-                         doc.querySelector('meta[name="date"]')?.getAttribute('content');
+        let schemaImage = null, schemaDate = null;
+        const jsonLdScripts = doc.querySelectorAll('script[type="application/ld+json"]');
+        jsonLdScripts.forEach(script => {
+          try {
+            const json = JSON.parse(script.innerText);
+            const item = Array.isArray(json) ? json[0] : json;
+            if (item.image) schemaImage = typeof item.image === 'string' ? item.image : item.image.url;
+            if (item.datePublished) schemaDate = item.datePublished;
+          } catch (e) {}
+        });
 
-        const dateStr = extractDateFromText(dateMeta) || extractDateFromText(doc.body?.innerText);
+        const finalImage = imageUrl || schemaImage;
+        const finalDate = extractDateFromText(publishedDate) || extractDateFromText(schemaDate) || extractDateFromText(doc.body?.innerText);
 
         return {
           title: title ? title.trim() : null,
           description: description ? description.trim() : null,
-          extractedDate: dateStr
+          imageUrl: finalImage ? new URL(finalImage, targetUrl).href : null,
+          siteName: siteName ? siteName.trim() : null,
+          extractedDate: finalDate
         };
       } catch (err) {
         console.warn("CORS Proxy Fetch Warning:", err);
-        return { title: null, description: null, extractedDate: null };
+        return { title: null, description: null, imageUrl: null, siteName: null, extractedDate: null };
       }
     }
 
@@ -761,38 +778,32 @@
       if (!rawUrl) return;
 
       submitUrlBtn.disabled = true;
-      submitUrlBtn.textContent = "Fetching via CORS Proxy...";
+      submitUrlBtn.textContent = "Fetching Page Data...";
 
       try {
         let parsedUrl = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
         const domain = parsedUrl.hostname.replace('www.', '').toUpperCase();
-        const pathSegments = parsedUrl.pathname.split('/').filter(Boolean);
-        const fileName = pathSegments.length > 0 ? pathSegments[pathSegments.length - 1] : domain;
 
         const proxyData = await fetchUrlViaCorsProxy(parsedUrl.href);
 
-        const customTitle = urlTitleInput.value.trim() || proxyData.title || fileName || parsedUrl.hostname;
-        const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(parsedUrl.pathname);
-        const isPdf = /\.pdf$/i.test(parsedUrl.pathname);
-
+        const customTitle = urlTitleInput.value.trim() || proxyData.title || parsedUrl.hostname;
         const extractedDate = proxyData.extractedDate || extractDateFromText(parsedUrl.href) || new Date().toISOString();
 
-        const tags = ['URL', domain];
-        if (isImage) tags.push('IMAGE');
-        if (isPdf) tags.push('PDF');
+        const tags = ['URL', proxyData.siteName ? proxyData.siteName.toUpperCase() : domain];
+        if (proxyData.imageUrl) tags.push('IMAGE');
 
         const newEvent = {
           id: "doc-" + Date.now(),
           timestamp: extractedDate,
           title: customTitle,
           url: parsedUrl.href,
-          folderPath: `Web Links/${domain}`,
-          mimeType: isImage ? 'image/url' : 'text/html',
-          fileType: isPdf ? 'pdf' : (isImage ? 'image' : 'link'),
+          folderPath: `Web Links/${proxyData.siteName || domain}`,
+          mimeType: 'text/html',
+          fileType: 'link',
           tags: tags,
           parentTag: domain,
           color: getTagColor('URL'),
-          base64: proxyData.description ? `CORS Proxy Extracted Description:\n${proxyData.description}` : (isImage ? parsedUrl.href : null),
+          base64: proxyData.imageUrl ? proxyData.imageUrl : (proxyData.description ? `Summary:\n${proxyData.description}` : null),
           originalSize: 0,
           customX: 100 + (events.length * 40),
           customY: 150 + (events.length * 30)
@@ -1117,8 +1128,8 @@
       card.id = item.id;
 
       let previewContent;
-      if (item.url && item.tags.includes('IMAGE')) {
-        previewContent = `<img src="${item.url}" alt="URL Preview">`;
+      if (item.url && (item.tags.includes('IMAGE') || (item.base64 && item.base64.startsWith('http')))) {
+        previewContent = `<img src="${item.base64 || item.url}" alt="URL Preview">`;
       } else if (item.url) {
         previewContent = `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span style="margin-top:6px; word-break:break-all; color:#0284c7; font-weight:600;">${item.url}</span>`;
       } else if (item.base64 && (item.tags.includes('IMAGE') || item.tags.includes('APNG') || item.tags.includes('LOSSLESS-WEBP'))) {
@@ -1271,8 +1282,13 @@
         compressionBanner.className = "compression-banner savings-none";
         bannerText.textContent = `External Link Target: ${item.url}`; bannerPill.textContent = `Live Web URL`;
         const container = document.createElement('div'); container.style.display = 'flex'; container.style.flexDirection = 'column'; container.style.alignItems = 'center'; container.style.gap = '16px';
-        if (item.tags.includes('IMAGE')) { const img = document.createElement('img'); img.src = item.url; container.appendChild(img); }
-        if (item.base64) { const pre = document.createElement('pre'); pre.textContent = item.base64; container.appendChild(pre); }
+        
+        if (item.base64 && item.base64.startsWith('http')) { 
+          const img = document.createElement('img'); img.src = item.base64; container.appendChild(img); 
+        } else if (item.base64) { 
+          const pre = document.createElement('pre'); pre.textContent = item.base64; container.appendChild(pre); 
+        }
+
         const linkBtn = document.createElement('a'); linkBtn.href = item.url; linkBtn.target = '_blank'; linkBtn.className = 'btn btn-accent'; linkBtn.textContent = 'Open Link in New Tab ↗'; container.appendChild(linkBtn);
         modalBody.appendChild(container);
       } else {
