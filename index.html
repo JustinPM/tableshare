@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Base64 Tabletop & Timeline Workspace</title>
   
   <!-- PWA Manifest & Theme -->
@@ -25,7 +25,7 @@
       --text-muted: #64748b;
     }
 
-    * { box-sizing: border-box; user-select: none; }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
 
     body {
       margin: 0; padding: 0; height: 100vh;
@@ -45,8 +45,8 @@
 
     #drop-overlay.active { opacity: 1; pointer-events: auto; }
     #drop-overlay svg { margin-bottom: 16px; stroke: #38bdf8; animation: bounce 1s infinite alternate ease-in-out; }
-    #drop-overlay h2 { margin: 0 0 8px 0; font-size: 1.8rem; }
-    #drop-overlay p { margin: 0; color: #94a3b8; font-size: 1rem; }
+    #drop-overlay h2 { margin: 0 0 8px 0; font-size: 1.5rem; text-align: center; }
+    #drop-overlay p { margin: 0; color: #94a3b8; font-size: 0.9rem; text-align: center; }
 
     @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-10px); } }
 
@@ -58,33 +58,40 @@
     }
 
     .table-header {
-      position: absolute; top: 20px; left: 24px; right: 24px;
-      display: flex; justify-content: space-between; align-items: center;
-      pointer-events: none; z-index: 100;
+      position: absolute; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 100; flex-wrap: wrap; gap: 10px;
     }
 
-    .table-header-text h1 { margin: 0; font-size: 1.4rem; font-weight: 700; color: var(--text-main); letter-spacing: -0.02em; }
-    .table-header-text p { margin: 4px 0 0 0; font-size: 0.85rem; color: var(--text-muted); }
+    .table-header-text h1 { margin: 0; font-size: 1.2rem; font-weight: 700; color: var(--text-main); letter-spacing: -0.02em; }
+    .table-header-text p { margin: 2px 0 0 0; font-size: 0.75rem; color: var(--text-muted); display: none; }
 
-    .header-actions { display: flex; gap: 8px; pointer-events: auto; align-items: center; flex-wrap: wrap; }
+    @media (min-width: 768px) {
+      .table-header { top: 20px; left: 24px; right: 24px; align-items: center; }
+      .table-header-text h1 { font-size: 1.4rem; }
+      .table-header-text p { display: block; font-size: 0.85rem; }
+    }
 
-    .search-box-container { position: relative; display: flex; align-items: center; gap: 6px; }
+    .header-actions { display: flex; gap: 6px; pointer-events: auto; align-items: center; flex-wrap: wrap; max-width: 100%; }
+
+    .search-box-container { position: relative; display: flex; align-items: center; gap: 4px; }
 
     .search-input {
       background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;
-      padding: 7px 12px 7px 32px; border-radius: 8px; font-size: 0.8rem;
-      font-weight: 500; outline: none; width: 150px;
+      padding: 6px 10px 6px 28px; border-radius: 8px; font-size: 0.75rem;
+      font-weight: 500; outline: none; width: 110px;
       box-shadow: 0 2px 4px rgba(0,0,0,0.05); transition: all 0.2s ease;
     }
 
-    .search-input:focus { border-color: #38bdf8; width: 190px; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
-    .search-icon { position: absolute; left: 10px; color: #64748b; pointer-events: none; }
+    .search-input:focus { border-color: #38bdf8; width: 140px; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
+    .search-icon { position: absolute; left: 8px; color: #64748b; pointer-events: none; }
 
     .btn {
       background: #0f172a; color: #f8fafc; border: 1px solid #334155;
-      padding: 7px 11px; border-radius: 8px; font-size: 0.8rem; font-weight: 600;
-      cursor: pointer; display: flex; align-items: center; gap: 5px;
+      padding: 6px 9px; border-radius: 8px; font-size: 0.75rem; font-weight: 600;
+      cursor: pointer; display: flex; align-items: center; gap: 4px;
       box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s ease;
+      touch-action: manipulation; min-height: 32px;
     }
 
     .btn:hover { background: #1e293b; transform: translateY(-1px); }
@@ -112,7 +119,7 @@
 
     .view-select {
       background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;
-      padding: 7px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; outline: none; cursor: pointer;
+      padding: 6px 8px; border-radius: 8px; font-size: 0.75rem; font-weight: 600; outline: none; cursor: pointer; min-height: 32px;
     }
 
     #fileInput, #folderInput { display: none; }
@@ -122,24 +129,29 @@
     #tabletop { width: 100%; height: 100%; position: relative; }
 
     #workspace-container.mode-carousel #tabletop {
-      display: flex; flex-direction: row; align-items: center; gap: 24px;
-      overflow-x: auto; overflow-y: hidden; padding: 90px 40px 30px 40px; scroll-behavior: smooth;
+      display: flex; flex-direction: row; align-items: center; gap: 16px;
+      overflow-x: auto; overflow-y: hidden; padding: 75px 20px 20px 20px; scroll-behavior: smooth;
     }
 
+    /* DRAGGABLE & RESPONSIVE CARDS */
     .document-card {
-      position: absolute; width: max-content; min-width: 260px; max-width: 480px;
-      background: var(--card-bg); border-radius: 10px; padding: 16px;
+      position: absolute; width: max-content; min-width: 240px; max-width: 90vw;
+      background: var(--card-bg); border-radius: 10px; padding: 12px;
       box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08), 0 10px 15px -3px rgba(0,0,0,0.1);
       cursor: grab; border: 2px solid transparent; touch-action: none;
       transition: opacity 0.25s ease, box-shadow 0.2s ease, border-color 0.2s ease;
       display: flex; flex-direction: column; z-index: 20;
     }
 
+    @media (min-width: 768px) {
+      .document-card { padding: 16px; min-width: 260px; max-width: 480px; }
+    }
+
     .document-card.snapping { transition: top 0.35s cubic-bezier(0.16, 1, 0.3, 1), left 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease; }
 
     #workspace-container.mode-carousel .document-card {
       position: relative !important; left: auto !important; top: auto !important; height: 100% !important;
-      width: auto !important; min-width: 260px; max-width: 80vw; flex-shrink: 0; cursor: default;
+      width: auto !important; min-width: 240px; max-width: 85vw; flex-shrink: 0; cursor: default;
     }
 
     .document-card.dragging { cursor: grabbing; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15), 0 10px 10px -5px rgba(0,0,0,0.08); transition: none !important; }
@@ -148,10 +160,10 @@
     .document-card.filtered-out { display: none !important; }
 
     .doc-preview {
-      width: 100%; height: 120px; border-radius: 6px; background: #f1f5f9;
+      width: 100%; height: 110px; border-radius: 6px; background: #f1f5f9;
       margin-bottom: 8px; border: 1px solid #e2e8f0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; color: #94a3b8; font-size: 0.75rem;
-      overflow: hidden; cursor: pointer; flex-shrink: 0; text-align: center; padding: 8px;
+      overflow: hidden; cursor: pointer; flex-shrink: 0; text-align: center; padding: 6px;
     }
 
     #workspace-container.mode-carousel .doc-preview { flex: 1; height: 0; min-height: 0; }
@@ -169,7 +181,7 @@
     
     .doc-tag {
       display: inline-flex; align-items: center; gap: 4px; font-size: 0.6rem; font-weight: 700;
-      text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 7px; border-radius: 4px;
+      text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 6px; border-radius: 4px;
       color: #fff; background-color: #64748b;
     }
 
@@ -190,71 +202,72 @@
     .add-tag-btn:hover { background: #cbd5e1; color: #0f172a; }
 
     .doc-header-line { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; flex-shrink: 0; gap: 8px; }
-    .doc-title { font-size: 0.95rem; font-weight: 600; color: var(--text-main); margin: 0; white-space: normal; word-break: break-word; cursor: pointer; flex: 1; line-height: 1.35; }
+    .doc-title { font-size: 0.9rem; font-weight: 600; color: var(--text-main); margin: 0; white-space: normal; word-break: break-word; cursor: pointer; flex: 1; line-height: 1.35; }
     .doc-title:hover { color: #38bdf8; }
 
     .card-action-icons { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-top: 2px; }
-    .expand-icon, .delete-card-icon { color: #94a3b8; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 3px; border-radius: 4px; transition: all 0.15s ease; }
+    .expand-icon, .delete-card-icon { color: #94a3b8; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 4px; border-radius: 4px; transition: all 0.15s ease; }
     .expand-icon:hover { color: #0f172a; background: #f1f5f9; }
     .delete-card-icon:hover { color: #ef4444; background: #fef2f2; }
 
     .doc-date { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; margin-top: 4px; cursor: pointer; display: inline-block; flex-shrink: 0; }
     .doc-date:hover { color: #38bdf8; text-decoration: underline; }
 
-    #card-modal, #url-modal, #bookmarklet-modal {
+    #card-modal, #url-modal, #bookmarklet-modal, #github-modal {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
       background-color: rgba(15, 23, 42, 0.75); backdrop-filter: blur(6px);
       z-index: 10000; display: flex; align-items: center; justify-content: center;
       opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
     }
 
-    #card-modal.active, #url-modal.active, #bookmarklet-modal.active { opacity: 1; pointer-events: auto; }
+    #card-modal.active, #url-modal.active, #bookmarklet-modal.active, #github-modal.active { opacity: 1; pointer-events: auto; }
 
     .modal-content {
-      background: #ffffff; width: 90%; max-width: 850px; max-height: 85vh;
-      border-radius: 12px; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+      background: #ffffff; width: 92%; max-width: 850px; max-height: 85vh;
+      border-radius: 12px; padding: 18px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
       display: flex; flex-direction: column; overflow: hidden;
     }
 
+    @media (min-width: 768px) { .modal-content { padding: 24px; } }
+
     .url-modal-content { max-width: 520px; }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
-    .modal-title-group h3 { margin: 0; font-size: 1.25rem; color: #0f172a; }
-    .modal-title-group span { font-size: 0.85rem; color: #64748b; }
+    .modal-title-group h3 { margin: 0; font-size: 1.15rem; color: #0f172a; }
+    .modal-title-group span { font-size: 0.8rem; color: #64748b; }
     .modal-close { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #64748b; }
 
     .compression-banner {
       background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;
-      border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;
-      display: flex; align-items: center; justify-content: space-between; font-size: 0.85rem; font-weight: 600;
+      border-radius: 8px; padding: 8px 12px; margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between; font-size: 0.8rem; font-weight: 600;
     }
 
     .compression-banner.savings-positive { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
     .compression-banner.savings-none { background: #f8fafc; border-color: #e2e8f0; color: #64748b; }
-    .compression-banner .savings-pill { background: #15803d; color: #ffffff; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; letter-spacing: 0.02em; }
+    .compression-banner .savings-pill { background: #15803d; color: #ffffff; padding: 2px 6px; border-radius: 6px; font-size: 0.7rem; }
 
     .modal-body {
       flex: 1; overflow-y: auto; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; background: #f8fafc; border-radius: 8px; padding: 16px;
+      align-items: center; justify-content: center; background: #f8fafc; border-radius: 8px; padding: 12px;
     }
 
-    .modal-body img { max-width: 100%; max-height: 50vh; object-fit: contain; border-radius: 4px; }
-    .modal-body pre { width: 100%; max-height: 45vh; overflow: auto; background: #0f172a; color: #38bdf8; padding: 16px; border-radius: 6px; font-size: 0.8rem; }
+    .modal-body img { max-width: 100%; max-height: 45vh; object-fit: contain; border-radius: 4px; }
+    .modal-body pre { width: 100%; max-height: 40vh; overflow: auto; background: #0f172a; color: #38bdf8; padding: 12px; border-radius: 6px; font-size: 0.75rem; }
 
-    .url-input-group { display: flex; flex-direction: column; gap: 12px; width: 100%; margin-top: 10px; }
-    .url-input-group label { font-size: 0.85rem; font-weight: 600; color: #334155; }
-    .url-text-input { width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; outline: none; }
+    .url-input-group { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 10px; }
+    .url-input-group label { font-size: 0.8rem; font-weight: 600; color: #334155; }
+    .url-text-input { width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; outline: none; }
     .url-text-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
 
     .bookmarklet-drag-link {
-      display: inline-block; padding: 12px 20px; background: #0284c7; color: #ffffff;
-      font-weight: 700; font-size: 0.95rem; border-radius: 8px; text-decoration: none;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); cursor: grab; margin: 16px 0;
+      display: inline-block; padding: 10px 16px; background: #0284c7; color: #ffffff;
+      font-weight: 700; font-size: 0.85rem; border-radius: 8px; text-decoration: none;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); cursor: grab; margin: 12px 0;
     }
 
-    .bookmarklet-drag-link:hover { background: #0369a1; }
-
+    /* TIMELINE PANEL */
     #timeline-panel-wrapper {
-      position: absolute; bottom: 0; left: 0; right: 0; height: 180px; z-index: 500;
+      position: absolute; bottom: 0; left: 0; right: 0; height: 160px; z-index: 500;
       transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
       display: flex; flex-direction: column; background-color: rgba(15, 23, 42, 0.95);
       backdrop-filter: blur(12px); border-top: 1px solid #334155; box-shadow: 0 -15px 30px rgba(0,0,0,0.35);
@@ -264,26 +277,25 @@
     #timeline-tab-indicator {
       position: absolute; top: -24px; left: 50%; transform: translateX(-50%);
       background-color: #0f172a; color: #38bdf8; border: 1px solid #334155; border-bottom: none;
-      padding: 4px 16px; border-radius: 8px 8px 0 0; font-size: 0.75rem; font-weight: 700;
+      padding: 4px 14px; border-radius: 8px 8px 0 0; font-size: 0.7rem; font-weight: 700;
       letter-spacing: 0.05em; text-transform: uppercase; box-shadow: 0 -4px 10px rgba(0,0,0,0.2); pointer-events: auto;
     }
 
     #timeline-panel-wrapper:hover, #timeline-panel-wrapper:focus-within, #timeline-hover-trigger:hover + #timeline-panel-wrapper { transform: translateY(0); }
 
     .timeline-controls {
-      height: 44px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
-      background-color: rgba(30, 41, 59, 0.6); border-bottom: 1px solid #334155; flex-shrink: 0;
+      height: 40px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
+      background-color: rgba(30, 41, 59, 0.6); border-bottom: 1px solid #334155; flex-shrink: 0; gap: 8px;
     }
 
-    .control-group { display: flex; align-items: center; gap: 12px; }
-    .timeline-controls label { color: #94a3b8; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-    .filter-select, .zoom-slider { background: #0f172a; color: #f8fafc; border: 1px solid #334155; padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; outline: none; }
+    .control-group { display: flex; align-items: center; gap: 8px; }
+    .timeline-controls label { color: #94a3b8; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .filter-select, .zoom-slider { background: #0f172a; color: #f8fafc; border: 1px solid #334155; padding: 3px 6px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; outline: none; }
 
     #timelineScrollContainer { flex: 1; overflow-x: auto; overflow-y: hidden; position: relative; width: 100%; }
     #timelineScrollContainer::-webkit-scrollbar { height: 6px; }
     #timelineScrollContainer::-webkit-scrollbar-track { background: transparent; }
     #timelineScrollContainer::-webkit-scrollbar-thumb { background: #64748b; border-radius: 3px; }
-    #timelineScrollContainer::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
 
     canvas { height: 100%; display: block; cursor: pointer; }
   </style>
@@ -292,8 +304,8 @@
 
   <div id="drop-overlay">
     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-    <h2>Drop Files, Folders, or Pasted Text Anywhere</h2>
-    <p>Press Ctrl+V to paste copied text directly onto the workspace</p>
+    <h2>Drop Files, Folders, or Text</h2>
+    <p>Press Ctrl+V to paste copied text onto the workspace</p>
   </div>
 
   <div id="card-modal">
@@ -306,7 +318,7 @@
         <button class="modal-close" id="modalClose">&times;</button>
       </div>
       <div id="compressionBanner" class="compression-banner">
-        <span id="bannerText">Calculating payload metrics...</span>
+        <span id="bannerText">Calculating metrics...</span>
         <span id="bannerPill" class="savings-pill">0% Saved</span>
       </div>
       <div class="modal-body" id="modalBody"></div>
@@ -318,7 +330,7 @@
       <div class="modal-header">
         <div class="modal-title-group">
           <h3>Add Web Link / URL</h3>
-          <span>Paste a web URL to fetch title, image, and dates via CORS proxy</span>
+          <span>Fetch titles, preview images, and dates via CORS proxy</span>
         </div>
         <button class="modal-close" id="urlModalClose">&times;</button>
       </div>
@@ -347,10 +359,43 @@
       </div>
       <div style="text-align: center; padding: 12px 0;">
         <p style="font-size: 0.85rem; color: #475569; margin-bottom: 12px;">
-          Drag this link directly to your browser's Bookmarks Bar. When you click it on any web page, it extracts titles, URLs, selected text, and page dates into your clipboard ready to paste (`Ctrl+V`) here!
+          Drag this link directly to your browser's Bookmarks Bar. Clicking it on any page extracts title, URL, selection, and dates into clipboard!
         </p>
         <a id="bookmarkletAnchor" class="bookmarklet-drag-link" href="#">🔖 Send to Tabletop</a>
-        <p style="font-size: 0.75rem; color: #64748b; margin-top: 12px;">(Handles strict CSP sites automatically via copy prompt)</p>
+        <p style="font-size: 0.75rem; color: #64748b; margin-top: 10px;">(Handles strict CSP sites automatically via copy prompt)</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- GITHUB API REPO SYNC MODAL -->
+  <div id="github-modal">
+    <div class="modal-content url-modal-content">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h3>GitHub Repository Sync</h3>
+          <span>Configure Personal Access Token (PAT) to commit updates</span>
+        </div>
+        <button class="modal-close" id="githubModalClose">&times;</button>
+      </div>
+      <div class="url-input-group">
+        <label for="ghOwner">GitHub Username / Owner:</label>
+        <input type="text" id="ghOwner" class="url-text-input" placeholder="e.g. yourusername">
+
+        <label for="ghRepo">Repository Name:</label>
+        <input type="text" id="ghRepo" class="url-text-input" placeholder="e.g. tabletop-workspace">
+
+        <label for="ghBranch">Branch:</label>
+        <input type="text" id="ghBranch" class="url-text-input" value="main">
+
+        <label for="ghPath">File Path:</label>
+        <input type="text" id="ghPath" class="url-text-input" value="index.html">
+
+        <label for="ghToken">Personal Access Token (Fine-Grained PAT):</label>
+        <input type="password" id="ghToken" class="url-text-input" placeholder="github_pat_11A...">
+
+        <button class="btn btn-save" id="saveGithubConfigBtn" style="margin-top: 10px; justify-content: center;">
+          Save Settings
+        </button>
       </div>
     </div>
   </div>
@@ -359,19 +404,20 @@
     <div class="table-header">
       <div class="table-header-text">
         <h1>Document Workspace</h1>
-        <p>PWA Ready: Paste copied content, drop files, or fetch URL metadata via CORS Proxy.</p>
+        <p>PWA Ready: Drag files, paste links, or sync direct commits to GitHub repo.</p>
       </div>
       <div class="header-actions">
         <div class="search-box-container">
-          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="searchInput" class="search-input" placeholder="Search title, tag..." title="Type keywords, folder paths, or filter syntax">
+          <svg class="search-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="searchInput" class="search-input" placeholder="Search..." title="Type keywords, folder paths, or filter syntax">
           <button class="btn btn-accent" id="tagAllSearchResultsBtn" style="display: none;">+ Tag Results</button>
           <button class="btn btn-danger" id="deleteAllSearchResultsBtn" style="display: none;">Delete Results</button>
         </div>
 
+        <button class="btn btn-secondary" id="openGithubModalBtn" title="Configure GitHub Sync Settings">⚙ Sync Repo</button>
         <button class="btn btn-accent" id="openBookmarkletModalBtn">🔖 Bookmarklet</button>
-        <button class="btn btn-secondary" id="connectCardsBtn">Connect Cards</button>
-        <button class="btn btn-secondary" id="viewToggleBtn">Carousel View</button>
+        <button class="btn btn-secondary" id="connectCardsBtn">Connect</button>
+        <button class="btn btn-secondary" id="viewToggleBtn">Carousel</button>
         <button class="btn btn-secondary" id="snapLockBtn">Freeform</button>
         <button class="btn btn-secondary" id="saveViewBtn">Save View</button>
         <select id="viewPresetSelect" class="view-select">
@@ -382,7 +428,7 @@
         <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">Files</button>
         <button class="btn btn-secondary" onclick="document.getElementById('folderInput').click()">Folder</button>
         <button class="btn" id="snapBtn">Snap</button>
-        <button class="btn btn-save" id="saveBtn">Save</button>
+        <button class="btn btn-save" id="commitToGithubBtn" title="Commit current workspace state directly to GitHub repo">Commit to GitHub</button>
         <button class="btn btn-danger" id="clearBtn">Clear</button>
       </div>
       <input type="file" id="fileInput" accept="image/*,application/pdf" multiple>
@@ -406,12 +452,12 @@
       </div>
 
       <div class="control-group">
-        <label for="timelineScaleSelect">Timeline Granularity:</label>
+        <label for="timelineScaleSelect">Granularity:</label>
         <select id="timelineScaleSelect" class="filter-select">
-          <option value="YEAR">Year Precision</option>
-          <option value="MONTH">Month Precision</option>
-          <option value="DAY">Day Precision</option>
-          <option value="HOUR" selected>Hour Precision</option>
+          <option value="YEAR">Year</option>
+          <option value="MONTH">Month</option>
+          <option value="DAY">Day</option>
+          <option value="HOUR" selected>Hour</option>
         </select>
         <label for="timelineZoom">Zoom:</label>
         <input type="range" id="timelineZoom" class="zoom-slider" min="1" max="5" value="1" step="0.1">
@@ -468,7 +514,7 @@
     const snapLockBtn = document.getElementById('snapLockBtn');
     const saveViewBtn = document.getElementById('saveViewBtn');
     const viewPresetSelect = document.getElementById('viewPresetSelect');
-    const saveBtn = document.getElementById('saveBtn');
+    const commitToGithubBtn = document.getElementById('commitToGithubBtn');
     const clearBtn = document.getElementById('clearBtn');
     const viewToggleBtn = document.getElementById('viewToggleBtn');
     const tagFilterSelect = document.getElementById('tagFilterSelect');
@@ -495,6 +541,17 @@
     const openBookmarkletModalBtn = document.getElementById('openBookmarkletModalBtn');
     const bookmarkletModalClose = document.getElementById('bookmarkletModalClose');
     const bookmarkletAnchor = document.getElementById('bookmarkletAnchor');
+
+    // GitHub Sync Modal Elements
+    const githubModal = document.getElementById('github-modal');
+    const openGithubModalBtn = document.getElementById('openGithubModalBtn');
+    const githubModalClose = document.getElementById('githubModalClose');
+    const ghOwner = document.getElementById('ghOwner');
+    const ghRepo = document.getElementById('ghRepo');
+    const ghBranch = document.getElementById('ghBranch');
+    const ghPath = document.getElementById('ghPath');
+    const ghToken = document.getElementById('ghToken');
+    const saveGithubConfigBtn = document.getElementById('saveGithubConfigBtn');
 
     const ctx = canvas.getContext('2d');
 
@@ -544,7 +601,7 @@
       return null;
     }
 
-    // --- RICH METADATA CORS PROXY FETCHING ENGINE ---
+    // --- CORS PROXY FETCHING ENGINE ---
     async function fetchUrlViaCorsProxy(targetUrl) {
       try {
         const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
@@ -598,8 +655,102 @@
       }
     }
 
+    // Load stored GitHub Config
+    function loadGithubConfig() {
+      ghOwner.value = localStorage.getItem('gh_owner') || '';
+      ghRepo.value = localStorage.getItem('gh_repo') || '';
+      ghBranch.value = localStorage.getItem('gh_branch') || 'main';
+      ghPath.value = localStorage.getItem('gh_path') || 'index.html';
+      ghToken.value = localStorage.getItem('gh_token') || '';
+    }
+
+    openGithubModalBtn.addEventListener('click', () => { loadGithubConfig(); githubModal.classList.add('active'); });
+    githubModalClose.addEventListener('click', () => githubModal.classList.remove('active'));
+
+    saveGithubConfigBtn.addEventListener('click', () => {
+      localStorage.setItem('gh_owner', ghOwner.value.trim());
+      localStorage.setItem('gh_repo', ghRepo.value.trim());
+      localStorage.setItem('gh_branch', ghBranch.value.trim() || 'main');
+      localStorage.setItem('gh_path', ghPath.value.trim() || 'index.html');
+      localStorage.setItem('gh_token', ghToken.value.trim());
+      githubModal.classList.remove('active');
+      alert("GitHub Repo configuration saved to local storage!");
+    });
+
+    // --- DIRECT GITHUB COMMIT HANDLER ---
+    commitToGithubBtn.addEventListener('click', async () => {
+      const owner = localStorage.getItem('gh_owner');
+      const repo = localStorage.getItem('gh_repo');
+      const branch = localStorage.getItem('gh_branch') || 'main';
+      const path = localStorage.getItem('gh_path') || 'index.html';
+      const token = localStorage.getItem('gh_token');
+
+      if (!owner || !repo || !token) {
+        alert("GitHub repository credentials missing. Please click '⚙ Sync Repo' to set up your PAT.");
+        loadGithubConfig();
+        githubModal.classList.add('active');
+        return;
+      }
+
+      commitToGithubBtn.disabled = true;
+      commitToGithubBtn.textContent = "Committing to GitHub...";
+
+      try {
+        // 1. Get current file SHA from GitHub API
+        const getFileUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branch}`;
+        const getRes = await fetch(getFileUrl, {
+          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+        });
+
+        if (!getRes.ok) throw new Error(`Failed to fetch current file SHA: ${getRes.statusText}`);
+        const fileData = await getRes.json();
+        const currentSha = fileData.sha;
+
+        // 2. Generate updated HTML string with embedded event state
+        let htmlContent = document.documentElement.outerHTML;
+        htmlContent = htmlContent.replace(/let events = \[[\s\S]*?\];/, `let events = ${JSON.stringify(events, null, 2)};`);
+        htmlContent = htmlContent.replace(/let customConnections = \[[\s\S]*?\];/, `let customConnections = ${JSON.stringify(customConnections, null, 2)};`);
+
+        // Convert UTF-8 content safely to Base64
+        const utf8Bytes = new TextEncoder().encode(htmlContent);
+        let binaryStr = '';
+        utf8Bytes.forEach(b => binaryStr += String.fromCharCode(b));
+        const base64Content = btoa(binaryStr);
+
+        // 3. Send PUT request to GitHub API
+        const putRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `token ${token}`,
+            'Accept': 'application/vnd.github.v3+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            message: `Update tabletop workspace state via PWA [${new Date().toISOString()}]`,
+            content: base64Content,
+            sha: currentSha,
+            branch: branch
+          })
+        });
+
+        if (!putRes.ok) {
+          const errData = await putRes.json();
+          throw new Error(errData.message || "GitHub API update failed");
+        }
+
+        alert("Successfully committed updated tabletop workspace to your GitHub repository! GitHub Pages will redeploy shortly.");
+
+      } catch (err) {
+        alert(`GitHub Commit Error: ${err.message}`);
+      } finally {
+        commitToGithubBtn.disabled = false;
+        commitToGithubBtn.textContent = "Commit to GitHub";
+      }
+    });
+
     // Handle PWA Web Share Target URL Params on startup
     window.addEventListener('DOMContentLoaded', () => {
+      loadGithubConfig();
       const urlParams = new URLSearchParams(window.location.search);
       const sharedUrl = urlParams.get('url') || urlParams.get('text');
       if (sharedUrl && sharedUrl.startsWith('http')) {
@@ -721,10 +872,10 @@
 
       if (isConnectMode) {
         connectCardsBtn.classList.add('btn-connecting');
-        connectCardsBtn.innerHTML = `Connecting (Click 2 Cards)...`;
+        connectCardsBtn.innerHTML = `Connecting...`;
       } else {
         connectCardsBtn.classList.remove('btn-connecting');
-        connectCardsBtn.innerHTML = `Connect Cards`;
+        connectCardsBtn.innerHTML = `Connect`;
         document.querySelectorAll('.document-card').forEach(c => c.classList.remove('connect-source'));
       }
     });
@@ -758,7 +909,7 @@
         connectSourceDocId = null;
         isConnectMode = false;
         connectCardsBtn.classList.remove('btn-connecting');
-        connectCardsBtn.innerHTML = `Connect Cards`;
+        connectCardsBtn.innerHTML = `Connect`;
 
         drawConnectors();
         return true;
@@ -1307,24 +1458,54 @@
     modalClose.addEventListener('click', () => cardModal.classList.remove('active'));
     clearBtn.addEventListener('click', () => { if (events.length && confirm("Clear all documents?")) { events = []; customConnections = []; renderAllDocuments(); updateTagFilterDropdown(); setupCanvas(); } });
 
+    // TOUCH & MOUSE DRAG ENGINE FOR MOBILE COMPATIBILITY
     function makeDraggable(elmnt) {
       let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
-      elmnt.onmousedown = dragMouseDown;
-      function dragMouseDown(e) {
+
+      elmnt.onmousedown = dragStart;
+      elmnt.ontouchstart = dragStart;
+
+      function dragStart(e) {
         if (isCarouselMode || isConnectMode || e.target.classList.contains('tag-remove') || e.target.classList.contains('add-tag-btn') || e.target.classList.contains('doc-date') || e.target.closest('.expand-icon') || e.target.closest('.delete-card-icon')) return;
-        e.preventDefault(); highestZIndex++; elmnt.style.zIndex = highestZIndex; elmnt.classList.add('dragging');
-        highlightDocCard(elmnt.id); pos3 = e.clientX; pos4 = e.clientY;
-        document.onmouseup = closeDragElement; document.onmousemove = elementDrag;
+        
+        highestZIndex++; elmnt.style.zIndex = highestZIndex; elmnt.classList.add('dragging');
+        highlightDocCard(elmnt.id);
+
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+        pos3 = clientX; pos4 = clientY;
+
+        if (e.touches) {
+          document.ontouchmove = elementDrag;
+          document.ontouchend = closeDragElement;
+        } else {
+          document.onmousemove = elementDrag;
+          document.onmouseup = closeDragElement;
+        }
       }
+
       function elementDrag(e) {
-        e.preventDefault(); pos1 = pos3 - e.clientX; pos2 = pos4 - e.clientY; pos3 = e.clientX; pos4 = e.clientY;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+        pos1 = pos3 - clientX; pos2 = pos4 - clientY;
+        pos3 = clientX; pos4 = clientY;
+
         const newTop = elmnt.offsetTop - pos2; const newLeft = elmnt.offsetLeft - pos1;
         elmnt.style.top = newTop + "px"; elmnt.style.left = newLeft + "px";
+
         const eventItem = events.find(item => item.id === elmnt.id);
         if (eventItem) { eventItem.customX = newLeft; eventItem.customY = newTop; }
         drawConnectors();
       }
-      function closeDragElement() { elmnt.classList.remove('dragging'); document.onmouseup = null; document.onmousemove = null; drawConnectors(); }
+
+      function closeDragElement() {
+        elmnt.classList.remove('dragging');
+        document.onmouseup = null; document.onmousemove = null;
+        document.ontouchend = null; document.ontouchmove = null;
+        drawConnectors();
+      }
     }
 
     function highlightDocCard(docId) {
@@ -1394,14 +1575,6 @@
     }
 
     snapBtn.addEventListener('click', autoSnapVisibleCards);
-
-    saveBtn.addEventListener('click', () => {
-      let htmlContent = document.documentElement.outerHTML;
-      htmlContent = htmlContent.replace(/let events = \[[\s\S]*?\];/, `let events = ${JSON.stringify(events, null, 2)};`);
-      const blob = new Blob([htmlContent], { type: 'text/html' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `timeline-workspace-${Date.now()}.html`;
-      a.click(); URL.revokeObjectURL(a.href);
-    });
 
     function setupCanvas() {
       const containerWidth = scrollContainer.clientWidth;
