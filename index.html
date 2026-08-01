@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Base64 Tabletop & Timeline Workspace</title>
+  
+  <!-- PWA Manifest & Theme -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <!-- GIF Decoder & APNG Lossless Encoder Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/dist/gifuct-js.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+
+  <style>
+    :root {
+      --table-bg: #e2e8f0;
+      --table-pattern: #cbd5e1;
+      --card-bg: #ffffff;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+
+    body {
+      margin: 0; padding: 0; height: 100vh;
+      display: flex; flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden; background-color: #0f172a;
+    }
+
+    #drop-overlay {
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      background-color: rgba(15, 23, 42, 0.85); backdrop-filter: blur(4px);
+      z-index: 9999; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      border: 4px dashed #38bdf8; color: #f8fafc;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+
+    #drop-overlay.active { opacity: 1; pointer-events: auto; }
+    #drop-overlay svg { margin-bottom: 16px; stroke: #38bdf8; animation: bounce 1s infinite alternate ease-in-out; }
+    #drop-overlay h2 { margin: 0 0 8px 0; font-size: 1.8rem; }
+    #drop-overlay p { margin: 0; color: #94a3b8; font-size: 1rem; }
+
+    @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-10px); } }
+
+    #workspace-container {
+      flex: 1; position: relative; background-color: var(--table-bg);
+      background-image: radial-gradient(var(--table-pattern) 1.5px, transparent 1.5px), radial-gradient(var(--table-pattern) 1.5px, var(--table-bg) 1.5px);
+      background-size: 30px 30px; background-position: 0 0, 15px 15px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+
+    .table-header {
+      position: absolute; top: 20px; left: 24px; right: 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 100;
+    }
+
+    .table-header-text h1 { margin: 0; font-size: 1.4rem; font-weight: 700; color: var(--text-main); letter-spacing: -0.02em; }
+    .table-header-text p { margin: 4px 0 0 0; font-size: 0.85rem; color: var(--text-muted); }
+
+    .header-actions { display: flex; gap: 8px; pointer-events: auto; align-items: center; flex-wrap: wrap; }
+
+    .search-box-container { position: relative; display: flex; align-items: center; gap: 6px; }
+
+    .search-input {
+      background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;
+      padding: 7px 12px 7px 32px; border-radius: 8px; font-size: 0.8rem;
+      font-weight: 500; outline: none; width: 150px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05); transition: all 0.2s ease;
+    }
+
+    .search-input:focus { border-color: #38bdf8; width: 190px; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
+    .search-icon { position: absolute; left: 10px; color: #64748b; pointer-events: none; }
+
+    .btn {
+      background: #0f172a; color: #f8fafc; border: 1px solid #334155;
+      padding: 7px 11px; border-radius: 8px; font-size: 0.8rem; font-weight: 600;
+      cursor: pointer; display: flex; align-items: center; gap: 5px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s ease;
+    }
+
+    .btn:hover { background: #1e293b; transform: translateY(-1px); }
+    .btn-secondary { background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; }
+    .btn-secondary:hover { background: #f1f5f9; }
+    .btn-active { background: #0284c7; color: #ffffff; border-color: #0369a1; }
+    .btn-accent { background: #8b5cf6; color: #ffffff; border: 1px solid #7c3aed; }
+    .btn-accent:hover { background: #7c3aed; }
+    
+    .btn-connecting {
+      background: #f59e0b !important; color: #ffffff !important; border-color: #d97706 !important;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+      70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+
+    .btn-save { background: #10b981; color: #ffffff; border: 1px solid #059669; }
+    .btn-save:hover { background: #059669; }
+    .btn-danger { background: #ef4444; color: #ffffff; border: 1px solid #dc2626; }
+    .btn-danger:hover { background: #dc2626; }
+
+    .view-select {
+      background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;
+      padding: 7px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; outline: none; cursor: pointer;
+    }
+
+    #fileInput, #folderInput { display: none; }
+
+    #connectorCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+
+    #tabletop { width: 100%; height: 100%; position: relative; }
+
+    #workspace-container.mode-carousel #tabletop {
+      display: flex; flex-direction: row; align-items: center; gap: 24px;
+      overflow-x: auto; overflow-y: hidden; padding: 90px 40px 30px 40px; scroll-behavior: smooth;
+    }
+
+    .document-card {
+      position: absolute; width: max-content; min-width: 260px; max-width: 480px;
+      background: var(--card-bg); border-radius: 10px; padding: 16px;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08), 0 10px 15px -3px rgba(0,0,0,0.1);
+      cursor: grab; border: 2px solid transparent; touch-action: none;
+      transition: opacity 0.25s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      display: flex; flex-direction: column; z-index: 20;
+    }
+
+    .document-card.snapping { transition: top 0.35s cubic-bezier(0.16, 1, 0.3, 1), left 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease; }
+
+    #workspace-container.mode-carousel .document-card {
+      position: relative !important; left: auto !important; top: auto !important; height: 100% !important;
+      width: auto !important; min-width: 260px; max-width: 80vw; flex-shrink: 0; cursor: default;
+    }
+
+    .document-card.dragging { cursor: grabbing; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15), 0 10px 10px -5px rgba(0,0,0,0.08); transition: none !important; }
+    .document-card.active-target { border-color: #38bdf8; box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.3), 0 20px 25px -5px rgba(0,0,0,0.15); }
+    .document-card.connect-source { border-color: #f59e0b !important; box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.4) !important; }
+    .document-card.filtered-out { display: none !important; }
+
+    .doc-preview {
+      width: 100%; height: 120px; border-radius: 6px; background: #f1f5f9;
+      margin-bottom: 8px; border: 1px solid #e2e8f0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; color: #94a3b8; font-size: 0.75rem;
+      overflow: hidden; cursor: pointer; flex-shrink: 0; text-align: center; padding: 8px;
+    }
+
+    #workspace-container.mode-carousel .doc-preview { flex: 1; height: 0; min-height: 0; }
+    .doc-preview img { width: 100%; height: 100%; object-fit: cover; }
+    #workspace-container.mode-carousel .doc-preview img { width: auto; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
+
+    .doc-folder-path {
+      font-size: 0.65rem; font-weight: 600; color: #0284c7; background: #e0f2fe;
+      border: 1px solid #bae6fd; padding: 2px 6px; border-radius: 4px; margin-bottom: 6px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;
+      display: flex; align-items: center; gap: 4px;
+    }
+
+    .doc-tags-container { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; align-items: center; flex-shrink: 0; }
+    
+    .doc-tag {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.6rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 7px; border-radius: 4px;
+      color: #fff; background-color: #64748b;
+    }
+
+    .doc-tag.parent-tag { background-color: #0284c7; border: 1px solid #38bdf8; }
+    .doc-tag.url-tag { background-color: #0284c7; }
+    .doc-tag.compressed-tag { background-color: #059669; }
+    .doc-tag.apng-tag { background-color: #8b5cf6; }
+
+    .tag-remove { cursor: pointer; font-size: 0.75rem; opacity: 0.7; }
+    .tag-remove:hover { opacity: 1; }
+
+    .add-tag-btn {
+      display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+      border-radius: 4px; background: #e2e8f0; color: #475569; font-size: 0.8rem; font-weight: 700;
+      cursor: pointer; transition: background 0.15s ease;
+    }
+
+    .add-tag-btn:hover { background: #cbd5e1; color: #0f172a; }
+
+    .doc-header-line { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; flex-shrink: 0; gap: 8px; }
+    .doc-title { font-size: 0.95rem; font-weight: 600; color: var(--text-main); margin: 0; white-space: normal; word-break: break-word; cursor: pointer; flex: 1; line-height: 1.35; }
+    .doc-title:hover { color: #38bdf8; }
+
+    .card-action-icons { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-top: 2px; }
+    .expand-icon, .delete-card-icon { color: #94a3b8; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 3px; border-radius: 4px; transition: all 0.15s ease; }
+    .expand-icon:hover { color: #0f172a; background: #f1f5f9; }
+    .delete-card-icon:hover { color: #ef4444; background: #fef2f2; }
+
+    .doc-date { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; margin-top: 4px; cursor: pointer; display: inline-block; flex-shrink: 0; }
+    .doc-date:hover { color: #38bdf8; text-decoration: underline; }
+
+    #card-modal, #url-modal, #bookmarklet-modal {
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      background-color: rgba(15, 23, 42, 0.75); backdrop-filter: blur(6px);
+      z-index: 10000; display: flex; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+
+    #card-modal.active, #url-modal.active, #bookmarklet-modal.active { opacity: 1; pointer-events: auto; }
+
+    .modal-content {
+      background: #ffffff; width: 90%; max-width: 850px; max-height: 85vh;
+      border-radius: 12px; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    .url-modal-content { max-width: 520px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
+    .modal-title-group h3 { margin: 0; font-size: 1.25rem; color: #0f172a; }
+    .modal-title-group span { font-size: 0.85rem; color: #64748b; }
+    .modal-close { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #64748b; }
+
+    .compression-banner {
+      background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;
+      display: flex; align-items: center; justify-content: space-between; font-size: 0.85rem; font-weight: 600;
+    }
+
+    .compression-banner.savings-positive { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+    .compression-banner.savings-none { background: #f8fafc; border-color: #e2e8f0; color: #64748b; }
+    .compression-banner .savings-pill { background: #15803d; color: #ffffff; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; letter-spacing: 0.02em; }
+
+    .modal-body {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; background: #f8fafc; border-radius: 8px; padding: 16px;
+    }
+
+    .modal-body img { max-width: 100%; max-height: 50vh; object-fit: contain; border-radius: 4px; }
+    .modal-body pre { width: 100%; max-height: 45vh; overflow: auto; background: #0f172a; color: #38bdf8; padding: 16px; border-radius: 6px; font-size: 0.8rem; }
+
+    .url-input-group { display: flex; flex-direction: column; gap: 12px; width: 100%; margin-top: 10px; }
+    .url-input-group label { font-size: 0.85rem; font-weight: 600; color: #334155; }
+    .url-text-input { width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; outline: none; }
+    .url-text-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
+
+    .bookmarklet-drag-link {
+      display: inline-block; padding: 12px 20px; background: #0284c7; color: #ffffff;
+      font-weight: 700; font-size: 0.95rem; border-radius: 8px; text-decoration: none;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); cursor: grab; margin: 16px 0;
+    }
+
+    .bookmarklet-drag-link:hover { background: #0369a1; }
+
+    #timeline-panel-wrapper {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 180px; z-index: 500;
+      transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex; flex-direction: column; background-color: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(12px); border-top: 1px solid #334155; box-shadow: 0 -15px 30px rgba(0,0,0,0.35);
+    }
+
+    #timeline-hover-trigger { position: absolute; bottom: 0; left: 0; right: 0; height: 30px; z-index: 450; cursor: pointer; }
+    #timeline-tab-indicator {
+      position: absolute; top: -24px; left: 50%; transform: translateX(-50%);
+      background-color: #0f172a; color: #38bdf8; border: 1px solid #334155; border-bottom: none;
+      padding: 4px 16px; border-radius: 8px 8px 0 0; font-size: 0.75rem; font-weight: 700;
+      letter-spacing: 0.05em; text-transform: uppercase; box-shadow: 0 -4px 10px rgba(0,0,0,0.2); pointer-events: auto;
+    }
+
+    #timeline-panel-wrapper:hover, #timeline-panel-wrapper:focus-within, #timeline-hover-trigger:hover + #timeline-panel-wrapper { transform: translateY(0); }
+
+    .timeline-controls {
+      height: 44px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
+      background-color: rgba(30, 41, 59, 0.6); border-bottom: 1px solid #334155; flex-shrink: 0;
+    }
+
+    .control-group { display: flex; align-items: center; gap: 12px; }
+    .timeline-controls label { color: #94a3b8; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .filter-select, .zoom-slider { background: #0f172a; color: #f8fafc; border: 1px solid #334155; padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; outline: none; }
+
+    #timelineScrollContainer { flex: 1; overflow-x: auto; overflow-y: hidden; position: relative; width: 100%; }
+    #timelineScrollContainer::-webkit-scrollbar { height: 6px; }
+    #timelineScrollContainer::-webkit-scrollbar-track { background: transparent; }
+    #timelineScrollContainer::-webkit-scrollbar-thumb { background: #64748b; border-radius: 3px; }
+    #timelineScrollContainer::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+
+    canvas { height: 100%; display: block; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div id="drop-overlay">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    <h2>Drop Files, Folders, or Pasted Text Anywhere</h2>
+    <p>Press Ctrl+V to paste copied text directly onto the workspace</p>
+  </div>
+
+  <div id="card-modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h3 id="modalTitle">Document Title</h3>
+          <span id="modalMeta">Category & Date</span>
+        </div>
+        <button class="modal-close" id="modalClose">&times;</button>
+      </div>
+      <div id="compressionBanner" class="compression-banner">
+        <span id="bannerText">Calculating payload metrics...</span>
+        <span id="bannerPill" class="savings-pill">0% Saved</span>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="url-modal">
+    <div class="modal-content url-modal-content">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h3>Add Web Link / URL</h3>
+          <span>Paste a web URL to fetch page content via CORS proxy</span>
+        </div>
+        <button class="modal-close" id="urlModalClose">&times;</button>
+      </div>
+      <div class="url-input-group">
+        <label for="urlInput">Target URL:</label>
+        <input type="url" id="urlInput" class="url-text-input" placeholder="https://example.com/document.pdf or https://site.com">
+        
+        <label for="urlTitleInput">Custom Title (Optional):</label>
+        <input type="text" id="urlTitleInput" class="url-text-input" placeholder="e.g. Project Roadmap">
+
+        <button class="btn btn-save" id="submitUrlBtn" style="margin-top: 10px; justify-content: center;">
+          Fetch Page Data & Add
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="bookmarklet-modal">
+    <div class="modal-content url-modal-content">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h3>Add Bookmarklet to Browser</h3>
+          <span>Drag the button below into your browser's Bookmarks Bar</span>
+        </div>
+        <button class="modal-close" id="bookmarkletModalClose">&times;</button>
+      </div>
+      <div style="text-align: center; padding: 12px 0;">
+        <p style="font-size: 0.85rem; color: #475569; margin-bottom: 12px;">
+          Drag this link directly to your browser's Bookmarks Bar. When you click it on any web page, it extracts titles, URLs, selected text, and page dates into your clipboard ready to paste (`Ctrl+V`) here!
+        </p>
+        <a id="bookmarkletAnchor" class="bookmarklet-drag-link" href="#">🔖 Send to Tabletop</a>
+        <p style="font-size: 0.75rem; color: #64748b; margin-top: 12px;">(Handles strict CSP sites automatically via copy prompt)</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="workspace-container" class="mode-tabletop">
+    <div class="table-header">
+      <div class="table-header-text">
+        <h1>Document Workspace</h1>
+        <p>PWA Ready: Paste copied content, drop files, or fetch URL metadata via CORS Proxy.</p>
+      </div>
+      <div class="header-actions">
+        <div class="search-box-container">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="searchInput" class="search-input" placeholder="Search title, tag..." title="Type keywords, folder paths, or filter syntax">
+          <button class="btn btn-accent" id="tagAllSearchResultsBtn" style="display: none;">+ Tag Results</button>
+          <button class="btn btn-danger" id="deleteAllSearchResultsBtn" style="display: none;">Delete Results</button>
+        </div>
+
+        <button class="btn btn-accent" id="openBookmarkletModalBtn">🔖 Bookmarklet</button>
+        <button class="btn btn-secondary" id="connectCardsBtn">Connect Cards</button>
+        <button class="btn btn-secondary" id="viewToggleBtn">Carousel View</button>
+        <button class="btn btn-secondary" id="snapLockBtn">Freeform</button>
+        <button class="btn btn-secondary" id="saveViewBtn">Save View</button>
+        <select id="viewPresetSelect" class="view-select">
+          <option value="DEFAULT">Default Layout</option>
+          <option value="FOLDER_HIERARCHY">Folder Hierarchy</option>
+        </select>
+        <button class="btn btn-accent" id="openUrlModalBtn">+ URL</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">Files</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('folderInput').click()">Folder</button>
+        <button class="btn" id="snapBtn">Snap</button>
+        <button class="btn btn-save" id="saveBtn">Save</button>
+        <button class="btn btn-danger" id="clearBtn">Clear</button>
+      </div>
+      <input type="file" id="fileInput" accept="image/*,application/pdf" multiple>
+      <input type="file" id="folderInput" webkitdirectory directory multiple>
+    </div>
+
+    <canvas id="connectorCanvas"></canvas>
+    <div id="tabletop"></div>
+  </div>
+
+  <div id="timeline-hover-trigger"></div>
+
+  <div id="timeline-panel-wrapper">
+    <div id="timeline-tab-indicator">▲ Timeline Controls</div>
+    <div class="timeline-controls">
+      <div class="control-group">
+        <label for="tagFilterSelect">Filter:</label>
+        <select id="tagFilterSelect" class="filter-select">
+          <option value="ALL">Full Timeline (All Items)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="timelineScaleSelect">Timeline Granularity:</label>
+        <select id="timelineScaleSelect" class="filter-select">
+          <option value="YEAR">Year Precision</option>
+          <option value="MONTH">Month Precision</option>
+          <option value="DAY">Day Precision</option>
+          <option value="HOUR" selected>Hour Precision</option>
+        </select>
+        <label for="timelineZoom">Zoom:</label>
+        <input type="range" id="timelineZoom" class="zoom-slider" min="1" max="5" value="1" step="0.1">
+      </div>
+    </div>
+
+    <div id="timelineScrollContainer">
+      <canvas id="timelineCanvas"></canvas>
+    </div>
+  </div>
+
+  <script>
+    // --- PWA SERVICE WORKER REGISTRATION ---
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => console.log('PWA Service Worker Registered:', reg.scope))
+          .catch(err => console.warn('Service Worker registration failed:', err));
+      });
+    }
+
+    // Initial State
+    let events = [
+      { id: "doc-1", timestamp: "2020-05-12T10:00:00", title: "Company Charter.pdf", folderPath: "Corporate/Legal", mimeType: "application/pdf", fileType: "pdf", tags: ["LEGAL"], parentTag: "LEGAL", color: "#38bdf8", base64: null, originalSize: 0, customX: 100, customY: 150 },
+      { id: "doc-2", timestamp: "2022-11-04T14:30:00", title: "Series A Investment Master Agreement.pdf", folderPath: "Corporate/Finance", mimeType: "application/pdf", fileType: "pdf", tags: ["FINANCE"], parentTag: "FINANCE", color: "#c084fc", base64: null, originalSize: 0, customX: 420, customY: 180 },
+      { id: "doc-3", timestamp: "2026-08-01T09:15:00", title: "Patent Diagram.png", folderPath: "Research/Patents", mimeType: "image/png", fileType: "png", tags: ["R&D", "IMAGE"], parentTag: "PATENTS", color: "#34d399", base64: null, originalSize: 0, customX: 820, customY: 150 }
+    ];
+
+    let customConnections = [
+      { id: "conn-1", from: "doc-1", to: "doc-2", label: "References" }
+    ];
+
+    let savedViews = {};
+
+    const tagColors = {
+      "LEGAL": "#38bdf8", "FINANCE": "#c084fc", "R&D": "#34d399",
+      "IMAGE": "#f472b6", "APNG": "#8b5cf6", "URL": "#0284c7",
+      "PASTE": "#f59e0b", "DOCUMENT": "#fbbf24", "LOSSLESS-WEBP": "#059669"
+    };
+
+    const workspaceContainer = document.getElementById('workspace-container');
+    const tabletop = document.getElementById('tabletop');
+    const connectorCanvas = document.getElementById('connectorCanvas');
+    const connectorCtx = connectorCanvas.getContext('2d');
+    const fileInput = document.getElementById('fileInput');
+    const folderInput = document.getElementById('folderInput');
+    const searchInput = document.getElementById('searchInput');
+    const tagAllSearchResultsBtn = document.getElementById('tagAllSearchResultsBtn');
+    const deleteAllSearchResultsBtn = document.getElementById('deleteAllSearchResultsBtn');
+    const connectCardsBtn = document.getElementById('connectCardsBtn');
+    const canvas = document.getElementById('timelineCanvas');
+    const scrollContainer = document.getElementById('timelineScrollContainer');
+    const snapBtn = document.getElementById('snapBtn');
+    const snapLockBtn = document.getElementById('snapLockBtn');
+    const saveViewBtn = document.getElementById('saveViewBtn');
+    const viewPresetSelect = document.getElementById('viewPresetSelect');
+    const saveBtn = document.getElementById('saveBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const viewToggleBtn = document.getElementById('viewToggleBtn');
+    const tagFilterSelect = document.getElementById('tagFilterSelect');
+    const timelineScaleSelect = document.getElementById('timelineScaleSelect');
+    const timelineZoom = document.getElementById('timelineZoom');
+    const dropOverlay = document.getElementById('drop-overlay');
+    const cardModal = document.getElementById('card-modal');
+    const modalClose = document.getElementById('modalClose');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalMeta = document.getElementById('modalMeta');
+    const modalBody = document.getElementById('modalBody');
+    const compressionBanner = document.getElementById('compressionBanner');
+    const bannerText = document.getElementById('bannerText');
+    const bannerPill = document.getElementById('bannerPill');
+    
+    const urlModal = document.getElementById('url-modal');
+    const openUrlModalBtn = document.getElementById('openUrlModalBtn');
+    const urlModalClose = document.getElementById('urlModalClose');
+    const urlInput = document.getElementById('urlInput');
+    const urlTitleInput = document.getElementById('urlTitleInput');
+    const submitUrlBtn = document.getElementById('submitUrlBtn');
+
+    const bookmarkletModal = document.getElementById('bookmarklet-modal');
+    const openBookmarkletModalBtn = document.getElementById('openBookmarkletModalBtn');
+    const bookmarkletModalClose = document.getElementById('bookmarkletModalClose');
+    const bookmarkletAnchor = document.getElementById('bookmarkletAnchor');
+
+    const ctx = canvas.getContext('2d');
+
+    let highestZIndex = 10;
+    let hoveredNodeIndex = -1;
+    let nodePositions = [];
+    let visibleNodesMap = {};
+    let selectedDocId = null;
+    let currentFilterTag = "ALL";
+    let searchQuery = "";
+    let isCarouselMode = false;
+    let isSnapLocked = false;
+    let zoomLevel = 1.0;
+
+    let isConnectMode = false;
+    let connectSourceDocId = null;
+
+    function getTagColor(tag) { return tagColors[tag] || "#64748b"; }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    // --- REGEX DATE PARSER ENGINE ---
+    function extractDateFromText(text) {
+      if (!text) return null;
+      const isoMatch = text.match(/\b(19\d\d|20\d\d)[-/.](0[1-9]|1[012])[-/.](0[1-9]|[12][0-9]|3[01])\b/);
+      if (isoMatch) {
+        const d = new Date(isoMatch[0].replace(/\//g, '-'));
+        if (!isNaN(d.getTime())) return d.toISOString();
+      }
+      const dateMatch = text.match(/\b(0[1-9]|1[012])[-/.](0[1-9]|[12][0-9]|3[01])[-/.](19\d\d|20\d\d)\b/);
+      if (dateMatch) {
+        const d = new Date(dateMatch[0]);
+        if (!isNaN(d.getTime())) return d.toISOString();
+      }
+      const monthMatch = text.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+(19\d\d|20\d\d)\b/i) ||
+                         text.match(/\b\d{1,2}\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(19\d\d|20\d\d)\b/i);
+      if (monthMatch) {
+        const d = new Date(monthMatch[0]);
+        if (!isNaN(d.getTime())) return d.toISOString();
+      }
+      return null;
+    }
+
+    // --- CORS PROXY FETCHING ENGINE ---
+    async function fetchUrlViaCorsProxy(targetUrl) {
+      try {
+        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
+        const res = await fetch(proxyUrl);
+        if (!res.ok) throw new Error("CORS proxy returned non-200 status");
+        
+        const data = await res.json();
+        if (!data.contents) throw new Error("No payload returned from CORS proxy");
+
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(data.contents, 'text/html');
+
+        const title = doc.querySelector('title')?.innerText || 
+                      doc.querySelector('meta[property="og:title"]')?.getAttribute('content') || 
+                      doc.querySelector('meta[name="twitter:title"]')?.getAttribute('content');
+
+        const description = doc.querySelector('meta[name="description"]')?.getAttribute('content') || 
+                            doc.querySelector('meta[property="og:description"]')?.getAttribute('content');
+
+        const dateMeta = doc.querySelector('meta[property="article:published_time"]')?.getAttribute('content') ||
+                         doc.querySelector('meta[name="pubdate"]')?.getAttribute('content') ||
+                         doc.querySelector('meta[name="date"]')?.getAttribute('content');
+
+        const dateStr = extractDateFromText(dateMeta) || extractDateFromText(doc.body?.innerText);
+
+        return {
+          title: title ? title.trim() : null,
+          description: description ? description.trim() : null,
+          extractedDate: dateStr
+        };
+      } catch (err) {
+        console.warn("CORS Proxy Fetch Warning:", err);
+        return { title: null, description: null, extractedDate: null };
+      }
+    }
+
+    // Handle PWA Web Share Target URL Params on startup
+    window.addEventListener('DOMContentLoaded', () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const sharedUrl = urlParams.get('url') || urlParams.get('text');
+      if (sharedUrl && sharedUrl.startsWith('http')) {
+        urlInput.value = sharedUrl;
+        if (urlParams.get('title')) urlTitleInput.value = urlParams.get('title');
+        urlModal.classList.add('active');
+      }
+    });
+
+    const rawBookmarkletCode = `javascript:(function(){
+      try {
+        var title = document.title || 'Untitled Page';
+        var url = window.location.href;
+        var selectedText = window.getSelection().toString() || '';
+        var descMeta = document.querySelector('meta[name="description"]') || document.querySelector('meta[property="og:description"]');
+        var description = descMeta ? descMeta.getAttribute('content') : '';
+        var dateMeta = document.querySelector('meta[property="article:published_time"]') || document.querySelector('meta[name="pubdate"]') || document.querySelector('meta[name="date"]') || document.querySelector('time');
+        var extractedDate = dateMeta ? (dateMeta.getAttribute('content') || dateMeta.getAttribute('datetime') || dateMeta.innerText) : null;
+        if (!extractedDate && document.body) {
+          var match = document.body.innerText.match(/\\b(19\\d\\d|20\\d\\d)[-/\\\.](0[1-9]|1[012])[-/\\\.](0[1-9]|[12][0-9]|3[01])\\b/);
+          if (match) extractedDate = match[0];
+        }
+        var payload = { title: title, url: url, selection: selectedText, description: description, extractedDate: extractedDate, timestamp: new Date().toISOString() };
+        var jsonStr = JSON.stringify(payload, null, 2);
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(jsonStr).then(function() { alert('Page data copied! Switch to tabletop and press Ctrl+V.'); })
+          .catch(function() { window.prompt('Copy payload manually (Ctrl+C), then paste (Ctrl+V):', jsonStr); });
+        } else { window.prompt('Copy payload manually (Ctrl+C), then paste (Ctrl+V):', jsonStr); }
+      } catch (err) { alert('Bookmarklet error: ' + err.message); }
+    })();`;
+
+    bookmarkletAnchor.href = rawBookmarkletCode.replace(/\s+/g, ' ');
+
+    openBookmarkletModalBtn.addEventListener('click', () => bookmarkletModal.classList.add('active'));
+    bookmarkletModalClose.addEventListener('click', () => bookmarkletModal.classList.remove('active'));
+
+    window.addEventListener('paste', async (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      e.preventDefault();
+      const clipboardData = e.clipboardData || window.clipboardData;
+      if (!clipboardData) return;
+
+      const pastedText = clipboardData.getData('text');
+
+      if (pastedText && pastedText.trim()) {
+        try {
+          const parsedJSON = JSON.parse(pastedText);
+          if (parsedJSON && (parsedJSON.title || parsedJSON.url)) {
+            const domain = parsedJSON.url ? new URL(parsedJSON.url).hostname.replace('www.', '').toUpperCase() : 'CLIPBOARD';
+            
+            let parsedDate = extractDateFromText(parsedJSON.extractedDate) || 
+                             extractDateFromText(parsedJSON.description) || 
+                             extractDateFromText(parsedJSON.selection) || 
+                             parsedJSON.timestamp || 
+                             new Date().toISOString();
+
+            const newEvent = {
+              id: "doc-" + Date.now(),
+              timestamp: parsedDate,
+              title: parsedJSON.title || 'Pasted Bookmarklet Data',
+              url: parsedJSON.url || null,
+              folderPath: `Pasted Data/${domain}`,
+              mimeType: 'application/json',
+              fileType: 'pasted-data',
+              tags: ['PASTE', domain],
+              parentTag: domain,
+              color: getTagColor('PASTE'),
+              base64: parsedJSON.selection || parsedJSON.description ? `Selection:\n${parsedJSON.selection}\n\nDescription:\n${parsedJSON.description}` : null,
+              originalSize: 0,
+              customX: 120 + (events.length * 30),
+              customY: 140 + (events.length * 20)
+            };
+
+            events.push(newEvent);
+            events.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+            renderAllDocuments();
+            updateTagFilterDropdown();
+            setupCanvas();
+            return;
+          }
+        } catch (err) {}
+
+        const isUrl = pastedText.trim().startsWith('http://') || pastedText.trim().startsWith('https://');
+        const extractedDate = extractDateFromText(pastedText) || new Date().toISOString();
+
+        if (isUrl) {
+          urlInput.value = pastedText.trim();
+          urlModal.classList.add('active');
+        } else {
+          const firstLine = pastedText.trim().split('\n')[0];
+          const newEvent = {
+            id: "doc-" + Date.now(),
+            timestamp: extractedDate,
+            title: `Note: ${firstLine}`,
+            folderPath: `Pasted Notes`,
+            mimeType: 'text/plain',
+            fileType: 'txt',
+            tags: ['PASTE', 'NOTE'],
+            parentTag: 'PASTED NOTES',
+            color: getTagColor('PASTE'),
+            base64: pastedText.trim(),
+            originalSize: pastedText.length,
+            customX: 120 + (events.length * 30),
+            customY: 140 + (events.length * 20)
+          };
+
+          events.push(newEvent);
+          events.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+          renderAllDocuments();
+          updateTagFilterDropdown();
+          setupCanvas();
+        }
+      }
+    });
+
+    connectCardsBtn.addEventListener('click', () => {
+      isConnectMode = !isConnectMode;
+      connectSourceDocId = null;
+
+      if (isConnectMode) {
+        connectCardsBtn.classList.add('btn-connecting');
+        connectCardsBtn.innerHTML = `Connecting (Click 2 Cards)...`;
+      } else {
+        connectCardsBtn.classList.remove('btn-connecting');
+        connectCardsBtn.innerHTML = `Connect Cards`;
+        document.querySelectorAll('.document-card').forEach(c => c.classList.remove('connect-source'));
+      }
+    });
+
+    function handleCardClickForConnect(docId) {
+      if (!isConnectMode) return false;
+
+      if (!connectSourceDocId) {
+        connectSourceDocId = docId;
+        const sourceCard = document.getElementById(docId);
+        if (sourceCard) sourceCard.classList.add('connect-source');
+        return true;
+      } else if (connectSourceDocId === docId) {
+        connectSourceDocId = null;
+        const sourceCard = document.getElementById(docId);
+        if (sourceCard) sourceCard.classList.remove('connect-source');
+        return true;
+      } else {
+        const targetDocId = docId;
+        const connLabel = prompt("Enter connection label:", "References");
+        
+        customConnections.push({
+          id: "conn-" + Date.now(),
+          from: connectSourceDocId,
+          to: targetDocId,
+          label: connLabel ? connLabel.trim() : "Linked"
+        });
+
+        const sourceCard = document.getElementById(connectSourceDocId);
+        if (sourceCard) sourceCard.classList.remove('connect-source');
+        connectSourceDocId = null;
+        isConnectMode = false;
+        connectCardsBtn.classList.remove('btn-connecting');
+        connectCardsBtn.innerHTML = `Connect Cards`;
+
+        drawConnectors();
+        return true;
+      }
+    }
+
+    openUrlModalBtn.addEventListener('click', () => {
+      urlInput.value = '';
+      urlTitleInput.value = '';
+      urlModal.classList.add('active');
+    });
+
+    urlModalClose.addEventListener('click', () => urlModal.classList.remove('active'));
+
+    submitUrlBtn.addEventListener('click', async () => {
+      const rawUrl = urlInput.value.trim();
+      if (!rawUrl) return;
+
+      submitUrlBtn.disabled = true;
+      submitUrlBtn.textContent = "Fetching via CORS Proxy...";
+
+      try {
+        let parsedUrl = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
+        const domain = parsedUrl.hostname.replace('www.', '').toUpperCase();
+        const pathSegments = parsedUrl.pathname.split('/').filter(Boolean);
+        const fileName = pathSegments.length > 0 ? pathSegments[pathSegments.length - 1] : domain;
+
+        const proxyData = await fetchUrlViaCorsProxy(parsedUrl.href);
+
+        const customTitle = urlTitleInput.value.trim() || proxyData.title || fileName || parsedUrl.hostname;
+        const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(parsedUrl.pathname);
+        const isPdf = /\.pdf$/i.test(parsedUrl.pathname);
+
+        const extractedDate = proxyData.extractedDate || extractDateFromText(parsedUrl.href) || new Date().toISOString();
+
+        const tags = ['URL', domain];
+        if (isImage) tags.push('IMAGE');
+        if (isPdf) tags.push('PDF');
+
+        const newEvent = {
+          id: "doc-" + Date.now(),
+          timestamp: extractedDate,
+          title: customTitle,
+          url: parsedUrl.href,
+          folderPath: `Web Links/${domain}`,
+          mimeType: isImage ? 'image/url' : 'text/html',
+          fileType: isPdf ? 'pdf' : (isImage ? 'image' : 'link'),
+          tags: tags,
+          parentTag: domain,
+          color: getTagColor('URL'),
+          base64: proxyData.description ? `CORS Proxy Extracted Description:\n${proxyData.description}` : (isImage ? parsedUrl.href : null),
+          originalSize: 0,
+          customX: 100 + (events.length * 40),
+          customY: 150 + (events.length * 30)
+        };
+
+        events.push(newEvent);
+        events.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+        urlModal.classList.remove('active');
+        renderAllDocuments();
+        updateTagFilterDropdown();
+        setupCanvas();
+
+      } catch (err) {
+        alert("Invalid URL format or CORS Proxy connection error.");
+      } finally {
+        submitUrlBtn.disabled = false;
+        submitUrlBtn.textContent = "Fetch Page Data & Add";
+      }
+    });
+
+    function deleteSingleDocument(docId) {
+      events = events.filter(e => e.id !== docId);
+      customConnections = customConnections.filter(c => c.from !== docId && c.to !== docId);
+      if (selectedDocId === docId) selectedDocId = null;
+
+      renderAllDocuments();
+      updateTagFilterDropdown();
+      setupCanvas();
+    }
+
+    async function scanDroppedItems(dataTransfer) {
+      const files = [];
+      const items = dataTransfer.items;
+      if (!items) return Array.from(dataTransfer.files || []);
+
+      const queue = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.kind === 'file') {
+          const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+          if (entry) queue.push(traverseEntry(entry));
+          else if (item.getAsFile()) files.push(item.getAsFile());
+        }
+      }
+
+      const results = await Promise.all(queue);
+      return results.flat();
+    }
+
+    function traverseEntry(entry, path = "") {
+      return new Promise((resolve) => {
+        if (entry.isFile) {
+          entry.file((file) => {
+            file.folderPath = path;
+            resolve([file]);
+          }, () => resolve([]));
+        } else if (entry.isDirectory) {
+          const dirReader = entry.createReader();
+          dirReader.readEntries(async (entries) => {
+            const entryPromises = entries.map(childEntry => 
+              traverseEntry(childEntry, path ? `${path}/${entry.name}` : entry.name)
+            );
+            const nestedFiles = await Promise.all(entryPromises);
+            resolve(nestedFiles.flat());
+          }, () => resolve([]));
+        } else {
+          resolve([]);
+        }
+      });
+    }
+
+    async function convertGifToApng(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          try {
+            const buffer = e.target.result;
+            const gif = new parseGIF(buffer);
+            const frames = decompressFrames(gif, true);
+
+            if (!frames || frames.length === 0) throw new Error("No frames found in GIF");
+
+            const width = gif.lsd.width;
+            const height = gif.lsd.height;
+            const imgs = [];
+            const delays = [];
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = width; tempCanvas.height = height;
+            const tempCtx = tempCanvas.getContext('2d');
+            let tempImageData = tempCtx.createImageData(width, height);
+
+            frames.forEach((frame) => {
+              const { patch, dims, delay } = frame;
+              for (let i = 0; i < patch.length; i += 4) {
+                if (patch[i + 3] !== 0) {
+                  const pixelIndex = (dims.top + Math.floor((i / 4) / dims.width)) * width + (dims.left + ((i / 4) % dims.width));
+                  tempImageData.data[pixelIndex * 4] = patch[i];
+                  tempImageData.data[pixelIndex * 4 + 1] = patch[i + 1];
+                  tempImageData.data[pixelIndex * 4 + 2] = patch[i + 2];
+                  tempImageData.data[pixelIndex * 4 + 3] = patch[i + 3];
+                }
+              }
+              tempCtx.putImageData(tempImageData, 0, 0);
+              imgs.push(tempCtx.getImageData(0, 0, width, height).data.buffer);
+              delays.push(delay || 100);
+            });
+
+            const apngBuffer = UPNG.encode(imgs, width, height, 0, delays);
+            let binary = '';
+            const bytes = new Uint8Array(apngBuffer);
+            for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+            
+            const apngBase64 = 'data:image/png;base64,' + btoa(binary);
+            resolve({ base64: apngBase64, isApng: true });
+
+          } catch (err) {
+            resolveFallback(file, resolve);
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    async function processFileLossless(file) {
+      const isGif = file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
+      if (isGif) return convertGifToApng(file);
+
+      if (file.type.startsWith('image/')) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = img.width; tempCanvas.height = img.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(img, 0, 0);
+
+            const losslessBase64 = tempCanvas.toDataURL('image/webp', 1.0);
+            URL.revokeObjectURL(img.src);
+            resolve({ base64: losslessBase64, compressed: true, format: 'LOSSLESS-WEBP' });
+          };
+          img.onerror = () => resolveFallback(file, resolve);
+          img.src = URL.createObjectURL(file);
+        });
+      }
+
+      return resolveFallback(file);
+    }
+
+    function resolveFallback(file, customResolve = null, extraData = {}) {
+      return new Promise((resolve) => {
+        const res = customResolve || resolve;
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = () => res({ base64: reader.result, compressed: false, format: 'RAW', ...extraData });
+      });
+    }
+
+    function parseFileName(file) {
+      const fileName = file.name;
+      const ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase() || 'file';
+      const nameWithoutExt = fileName.substring(0, fileName.lastIndexOf('.')) || fileName;
+      
+      let folderPath = file.folderPath || "";
+      if (!folderPath && file.webkitRelativePath) {
+        const parts = file.webkitRelativePath.split('/');
+        if (parts.length > 1) folderPath = parts.slice(0, parts.length - 1).join('/');
+      }
+
+      const parentTag = folderPath ? folderPath.split('/')[0].toUpperCase() : null;
+      return { title: nameWithoutExt, ext, folderPath: folderPath || "Root Workspace", parentTag };
+    }
+
+    function formatTimestamp(isoStr, mode = 'HOUR') {
+      const date = new Date(isoStr);
+      if (isNaN(date.getTime())) return isoStr;
+
+      const yyyy = date.getFullYear();
+      const mm = String(date.getMonth() + 1).padStart(2, '0');
+      const dd = String(date.getDate()).padStart(2, '0');
+      const hh = String(date.getHours()).padStart(2, '0');
+
+      if (mode === 'YEAR') return `${yyyy}`;
+      if (mode === 'MONTH') return `${yyyy}-${mm}`;
+      if (mode === 'DAY') return `${yyyy}-${mm}-${dd}`;
+      return `${yyyy}-${mm}-${dd} ${hh}:00`;
+    }
+
+    async function handleBatchFileUpload(files, dropX = null, dropY = null) {
+      if (!files || files.length === 0) return;
+      const newEvents = [];
+      const baseTime = Date.now();
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file.size > 20 * 1024 * 1024) continue;
+
+        try {
+          const processed = await processFileLossless(file);
+          const fileDate = extractDateFromText(file.name) || extractDateFromText(file.folderPath);
+          const modDate = fileDate ? new Date(fileDate) : (file.lastModified ? new Date(file.lastModified) : new Date());
+          const parsed = parseFileName(file);
+          
+          let initialTag = 'DOCUMENT';
+          if (file.type.includes('image') || file.name.toLowerCase().endsWith('.gif')) initialTag = 'IMAGE';
+
+          let customX = null, customY = null;
+          if (dropX !== null && dropY !== null) {
+            const col = i % 4, row = Math.floor(i / 4);
+            customX = Math.max(20, dropX - 130 + (col * 320));
+            customY = Math.max(80, dropY - 80 + (row * 240));
+          }
+
+          const tags = [initialTag];
+          if (processed.isApng) tags.push('APNG');
+          else if (processed.compressed) tags.push('LOSSLESS-WEBP');
+          if (parsed.parentTag && !tags.includes(parsed.parentTag)) tags.unshift(parsed.parentTag);
+
+          newEvents.push({
+            id: "doc-" + (baseTime + i),
+            timestamp: modDate.toISOString(),
+            title: parsed.title,
+            folderPath: parsed.folderPath,
+            mimeType: file.type || 'application/octet-stream',
+            fileType: parsed.ext,
+            tags: tags,
+            parentTag: parsed.parentTag,
+            color: getTagColor(initialTag),
+            base64: processed.base64,
+            originalSize: file.size,
+            customX: customX || (100 + (i * 60)),
+            customY: customY || (120 + (i * 40))
+          });
+        } catch (err) { console.error(err); }
+      }
+
+      events.push(...newEvents);
+      events.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+      renderAllDocuments();
+      updateTagFilterDropdown();
+      setupCanvas();
+    }
+
+    fileInput.addEventListener('change', (e) => { if (e.target.files.length) handleBatchFileUpload(Array.from(e.target.files)); });
+    folderInput.addEventListener('change', (e) => { if (e.target.files.length) handleBatchFileUpload(Array.from(e.target.files)); });
+
+    function isEventMatchingSearch(evt, query) {
+      if (!query || !query.trim()) return true;
+      const q = query.trim().toLowerCase();
+
+      if (q.startsWith('type:') || q.startsWith('ext:')) {
+        const val = q.split(':')[1];
+        return (evt.fileType && evt.fileType.toLowerCase().includes(val)) || (evt.mimeType && evt.mimeType.toLowerCase().includes(val));
+      }
+      if (q.startsWith('tag:')) return evt.tags.some(t => t.toLowerCase().includes(q.split(':')[1]));
+      if (q.startsWith('folder:') || q.startsWith('path:')) return evt.folderPath && evt.folderPath.toLowerCase().includes(q.split(':')[1]);
+
+      return (evt.title && evt.title.toLowerCase().includes(q)) ||
+             evt.tags.some(t => t.toLowerCase().includes(q)) ||
+             (evt.folderPath && evt.folderPath.toLowerCase().includes(q)) ||
+             (evt.url && evt.url.toLowerCase().includes(q));
+    }
+
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      tagAllSearchResultsBtn.style.display = searchQuery.trim().length > 0 ? 'inline-flex' : 'none';
+      deleteAllSearchResultsBtn.style.display = searchQuery.trim().length > 0 ? 'inline-flex' : 'none';
+      setupCanvas();
+    });
+
+    tagAllSearchResultsBtn.addEventListener('click', () => {
+      const matchingEvents = events.filter(e => (currentFilterTag === "ALL" || e.tags.includes(currentFilterTag)) && isEventMatchingSearch(e, searchQuery));
+      if (matchingEvents.length === 0) return alert("No visible search results to tag.");
+
+      const newTagInput = prompt(`Enter tag name to apply to all ${matchingEvents.length} search results:`);
+      if (newTagInput && newTagInput.trim()) {
+        const cleanedTag = newTagInput.trim().toUpperCase();
+        matchingEvents.forEach(evt => { if (!evt.tags.includes(cleanedTag)) evt.tags.push(cleanedTag); });
+        renderAllDocuments(); updateTagFilterDropdown(); setupCanvas();
+      }
+    });
+
+    deleteAllSearchResultsBtn.addEventListener('click', () => {
+      const matchingEvents = events.filter(e => (currentFilterTag === "ALL" || e.tags.includes(currentFilterTag)) && isEventMatchingSearch(e, searchQuery));
+      if (matchingEvents.length === 0) return alert("No visible search results to delete.");
+
+      if (confirm(`Are you sure you want to delete all ${matchingEvents.length} search results from the workspace?`)) {
+        const matchingIds = new Set(matchingEvents.map(e => e.id));
+        events = events.filter(e => !matchingIds.has(e.id));
+        customConnections = customConnections.filter(c => !matchingIds.has(c.from) && !matchingIds.has(c.to));
+        if (selectedDocId && matchingIds.has(selectedDocId)) selectedDocId = null;
+        renderAllDocuments(); updateTagFilterDropdown(); setupCanvas();
+      }
+    });
+
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault(); dragCounter++;
+      if (e.dataTransfer.types && (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/uri-list'))) dropOverlay.classList.add('active');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('dragleave', (e) => { e.preventDefault(); dragCounter--; if (dragCounter === 0) dropOverlay.classList.remove('active'); });
+
+    window.addEventListener('drop', async (e) => {
+      e.preventDefault(); dragCounter = 0; dropOverlay.classList.remove('active');
+      if (e.dataTransfer) {
+        const uriData = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+        if (uriData && uriData.startsWith('http')) {
+          urlInput.value = uriData; urlModal.classList.add('active'); return;
+        }
+        const tabletopRect = tabletop.getBoundingClientRect();
+        const droppedFiles = await scanDroppedItems(e.dataTransfer);
+        handleBatchFileUpload(droppedFiles, e.clientX - tabletopRect.left, e.clientY - tabletopRect.top);
+      }
+    });
+
+    function renderSingleDocument(item) {
+      const card = document.createElement('div');
+      card.className = 'document-card';
+      card.id = item.id;
+
+      let previewContent;
+      if (item.url && item.tags.includes('IMAGE')) {
+        previewContent = `<img src="${item.url}" alt="URL Preview">`;
+      } else if (item.url) {
+        previewContent = `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span style="margin-top:6px; word-break:break-all; color:#0284c7; font-weight:600;">${item.url}</span>`;
+      } else if (item.base64 && (item.tags.includes('IMAGE') || item.tags.includes('APNG') || item.tags.includes('LOSSLESS-WEBP'))) {
+        previewContent = `<img src="${item.base64}" alt="Base64 Preview">`;
+      } else {
+        previewContent = `<span style="font-size:0.7rem; color:#475569; overflow:hidden;">${item.base64 ? item.base64.substring(0, 80) + '...' : 'Payload Encoded'}</span>`;
+      }
+
+      const folderBadge = item.folderPath ? `<div class="doc-folder-path" title="${item.folderPath}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>${item.folderPath}</div>` : '';
+
+      const tagsHTML = item.tags.map(tag => {
+        let tagClass = 'doc-tag';
+        if (tag === item.parentTag) tagClass += ' parent-tag';
+        if (tag === 'URL') tagClass += ' url-tag';
+        if (tag === 'PASTE') tagClass += ' compressed-tag';
+        if (tag === 'APNG') tagClass += ' apng-tag';
+
+        return `<span class="${tagClass}" style="${(tag !== item.parentTag && tag !== 'URL') ? 'background-color:' + getTagColor(tag) : ''}">${tag}<span class="tag-remove" onclick="removeTag('${item.id}', '${tag}')">&times;</span></span>`;
+      }).join('');
+
+      card.innerHTML = `
+        <div class="doc-preview" onclick="handleCardClick('${item.id}')">${previewContent}</div>
+        ${folderBadge}
+        <div class="doc-tags-container">${tagsHTML}<span class="add-tag-btn" onclick="addTagPrompt('${item.id}')" title="Add Tag">+</span></div>
+        <div class="doc-header-line">
+          <div class="doc-title" title="${item.title}" onclick="handleCardClick('${item.id}')">${item.title}</div>
+          <div class="card-action-icons">
+            <span class="expand-icon" onclick="openExpandModal('${item.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>
+            <span class="delete-card-icon" onclick="deleteSingleDocument('${item.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
+          </div>
+        </div>
+        <div class="doc-date" onclick="editDatePrompt('${item.id}')">${formatTimestamp(item.timestamp, timelineScaleSelect.value)}</div>
+      `;
+
+      tabletop.appendChild(card);
+      if (!isCarouselMode) {
+        if (item.customX !== null) card.style.left = item.customX + 'px';
+        if (item.customY !== null) card.style.top = item.customY + 'px';
+        makeDraggable(card);
+      }
+    }
+
+    function handleCardClick(docId) { if (isConnectMode) handleCardClickForConnect(docId); else openExpandModal(docId); }
+
+    function renderAllDocuments() { tabletop.innerHTML = ''; events.forEach(renderSingleDocument); drawConnectors(); }
+
+    viewToggleBtn.addEventListener('click', () => {
+      isCarouselMode = !isCarouselMode;
+      workspaceContainer.className = isCarouselMode ? 'mode-carousel' : 'mode-tabletop';
+      viewToggleBtn.innerHTML = isCarouselMode ? 'Tabletop View' : 'Carousel View';
+      renderAllDocuments(); setupCanvas();
+    });
+
+    snapLockBtn.addEventListener('click', () => {
+      isSnapLocked = !isSnapLocked;
+      snapLockBtn.className = isSnapLocked ? 'btn btn-secondary btn-active' : 'btn btn-secondary';
+      snapLockBtn.innerHTML = isSnapLocked ? 'Locked Snap' : 'Freeform';
+      autoSnapVisibleCards();
+    });
+
+    saveViewBtn.addEventListener('click', () => {
+      const viewName = prompt("Enter a name for this tabletop view layout:");
+      if (!viewName || !viewName.trim()) return;
+      savedViews[viewName.trim()] = { layout: events.map(e => ({ id: e.id, customX: e.customX, customY: e.customY })), zoom: zoomLevel, scale: timelineScaleSelect.value };
+      updateSavedViewsDropdown(viewName.trim());
+    });
+
+    function updateSavedViewsDropdown(selectedName = null) {
+      viewPresetSelect.innerHTML = `<option value="DEFAULT">Default Layout</option><option value="FOLDER_HIERARCHY">Folder Hierarchy</option>`;
+      Object.keys(savedViews).forEach(name => {
+        const opt = document.createElement('option'); opt.value = name; opt.textContent = `View: ${name}`; viewPresetSelect.appendChild(opt);
+      });
+      if (selectedName) viewPresetSelect.value = selectedName;
+    }
+
+    viewPresetSelect.addEventListener('change', (e) => {
+      const selected = e.target.value;
+      if (selected === "DEFAULT") events.forEach((evt, idx) => { evt.customX = 100 + (idx * 300); evt.customY = 150; });
+      else if (selected === "FOLDER_HIERARCHY") applyFolderHierarchyLayout();
+      else if (savedViews[selected]) {
+        savedViews[selected].layout.forEach(item => { const evt = events.find(e => e.id === item.id); if (evt) { evt.customX = item.customX; evt.customY = item.customY; } });
+        if (savedViews[selected].zoom) { zoomLevel = savedViews[selected].zoom; timelineZoom.value = zoomLevel; }
+        if (savedViews[selected].scale) timelineScaleSelect.value = savedViews[selected].scale;
+      }
+      renderAllDocuments(); setupCanvas();
+    });
+
+    function applyFolderHierarchyLayout() {
+      const groups = {};
+      events.forEach(evt => { const key = evt.folderPath || "Root Workspace"; if (!groups[key]) groups[key] = []; groups[key].push(evt); });
+      let rowIndex = 0;
+      Object.keys(groups).sort().forEach(folderKey => {
+        let currentX = 80;
+        groups[folderKey].forEach((evt) => {
+          const cardEl = document.getElementById(evt.id);
+          const cardWidth = cardEl ? cardEl.getBoundingClientRect().width : 280;
+          evt.customX = currentX; evt.customY = 110 + (rowIndex * 220); currentX += cardWidth + 20;
+        });
+        rowIndex++;
+      });
+    }
+
+    function editDatePrompt(docId) {
+      const item = events.find(e => e.id === docId); if (!item) return;
+      const newDateStr = prompt("Edit Timestamp (YYYY-MM-DD HH:MM):", formatTimestamp(item.timestamp, 'HOUR'));
+      if (newDateStr && !isNaN(new Date(newDateStr).getTime())) {
+        item.timestamp = new Date(newDateStr).toISOString(); events.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+        renderAllDocuments(); setupCanvas();
+      }
+    }
+
+    function addTagPrompt(docId) {
+      const item = events.find(e => e.id === docId); if (!item) return;
+      const tagInput = prompt("Enter a new tag name:");
+      if (tagInput && tagInput.trim()) {
+        const cleanedTag = tagInput.trim().toUpperCase();
+        if (!item.tags.includes(cleanedTag)) { item.tags.push(cleanedTag); renderAllDocuments(); updateTagFilterDropdown(); setupCanvas(); }
+      }
+    }
+
+    function removeTag(docId, tagToRemove) {
+      const item = events.find(e => e.id === docId); if (!item) return;
+      item.tags = item.tags.filter(t => t !== tagToRemove);
+      if (item.parentTag === tagToRemove) item.parentTag = null;
+      renderAllDocuments(); updateTagFilterDropdown(); setupCanvas();
+    }
+
+    function updateTagFilterDropdown() {
+      const allTags = new Set(); events.forEach(evt => evt.tags.forEach(t => allTags.add(t)));
+      const previousSelection = tagFilterSelect.value;
+      tagFilterSelect.innerHTML = `<option value="ALL">Full Timeline (All Items)</option>`;
+      Array.from(allTags).sort().forEach(tag => {
+        const opt = document.createElement('option'); opt.value = tag; opt.textContent = `Tag: ${tag}`; tagFilterSelect.appendChild(opt);
+      });
+      if (Array.from(allTags).includes(previousSelection)) tagFilterSelect.value = previousSelection;
+    }
+
+    tagFilterSelect.addEventListener('change', (e) => { currentFilterTag = e.target.value; setupCanvas(); });
+    timelineScaleSelect.addEventListener('change', () => { renderAllDocuments(); setupCanvas(); });
+    timelineZoom.addEventListener('input', (e) => { zoomLevel = parseFloat(e.target.value); setupCanvas(); });
+    scrollContainer.addEventListener('scroll', () => drawTimeline());
+
+    function openExpandModal(docId) {
+      const item = events.find(e => e.id === docId); if (!item) return;
+      modalTitle.textContent = item.title;
+      modalMeta.textContent = `Folder: ${item.folderPath || 'Root'} | Tags: [${item.tags.join(', ')}] | Timestamp: ${formatTimestamp(item.timestamp, 'HOUR')}`;
+      modalBody.innerHTML = '';
+
+      if (item.url) {
+        compressionBanner.className = "compression-banner savings-none";
+        bannerText.textContent = `External Link Target: ${item.url}`; bannerPill.textContent = `Live Web URL`;
+        const container = document.createElement('div'); container.style.display = 'flex'; container.style.flexDirection = 'column'; container.style.alignItems = 'center'; container.style.gap = '16px';
+        if (item.tags.includes('IMAGE')) { const img = document.createElement('img'); img.src = item.url; container.appendChild(img); }
+        if (item.base64) { const pre = document.createElement('pre'); pre.textContent = item.base64; container.appendChild(pre); }
+        const linkBtn = document.createElement('a'); linkBtn.href = item.url; linkBtn.target = '_blank'; linkBtn.className = 'btn btn-accent'; linkBtn.textContent = 'Open Link in New Tab ↗'; container.appendChild(linkBtn);
+        modalBody.appendChild(container);
+      } else {
+        const currentBytes = Math.round((item.base64 ? item.base64.length : 0) * 0.75);
+        compressionBanner.className = "compression-banner savings-none";
+        bannerText.textContent = `File Payload Size: ${formatBytes(currentBytes)}`; bannerPill.textContent = `Lossless Payload`;
+        if (item.base64 && (item.tags.includes('IMAGE') || item.tags.includes('APNG') || item.tags.includes('LOSSLESS-WEBP'))) {
+          const img = document.createElement('img'); img.src = item.base64; modalBody.appendChild(img);
+        } else if (item.base64) {
+          const pre = document.createElement('pre'); pre.textContent = item.base64; modalBody.appendChild(pre);
+        }
+      }
+      cardModal.classList.add('active');
+    }
+
+    modalClose.addEventListener('click', () => cardModal.classList.remove('active'));
+    clearBtn.addEventListener('click', () => { if (events.length && confirm("Clear all documents?")) { events = []; customConnections = []; renderAllDocuments(); updateTagFilterDropdown(); setupCanvas(); } });
+
+    function makeDraggable(elmnt) {
+      let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+      elmnt.onmousedown = dragMouseDown;
+      function dragMouseDown(e) {
+        if (isCarouselMode || isConnectMode || e.target.classList.contains('tag-remove') || e.target.classList.contains('add-tag-btn') || e.target.classList.contains('doc-date') || e.target.closest('.expand-icon') || e.target.closest('.delete-card-icon')) return;
+        e.preventDefault(); highestZIndex++; elmnt.style.zIndex = highestZIndex; elmnt.classList.add('dragging');
+        highlightDocCard(elmnt.id); pos3 = e.clientX; pos4 = e.clientY;
+        document.onmouseup = closeDragElement; document.onmousemove = elementDrag;
+      }
+      function elementDrag(e) {
+        e.preventDefault(); pos1 = pos3 - e.clientX; pos2 = pos4 - e.clientY; pos3 = e.clientX; pos4 = e.clientY;
+        const newTop = elmnt.offsetTop - pos2; const newLeft = elmnt.offsetLeft - pos1;
+        elmnt.style.top = newTop + "px"; elmnt.style.left = newLeft + "px";
+        const eventItem = events.find(item => item.id === elmnt.id);
+        if (eventItem) { eventItem.customX = newLeft; eventItem.customY = newTop; }
+        drawConnectors();
+      }
+      function closeDragElement() { elmnt.classList.remove('dragging'); document.onmouseup = null; document.onmousemove = null; drawConnectors(); }
+    }
+
+    function highlightDocCard(docId) {
+      selectedDocId = docId;
+      document.querySelectorAll('.document-card').forEach(card => card.classList.toggle('active-target', card.id === docId));
+      drawTimeline();
+    }
+
+    function drawConnectors() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = tabletop.getBoundingClientRect();
+      connectorCanvas.width = rect.width * dpr; connectorCanvas.height = rect.height * dpr;
+      connectorCtx.resetTransform(); connectorCtx.scale(dpr, dpr); connectorCtx.clearRect(0, 0, rect.width, rect.height);
+      if (isCarouselMode) return;
+
+      customConnections.forEach(conn => {
+        const cardFrom = document.getElementById(conn.from); const cardTo = document.getElementById(conn.to);
+        if (!cardFrom || !cardTo || cardFrom.classList.contains('filtered-out') || cardTo.classList.contains('filtered-out')) return;
+        const r1 = cardFrom.getBoundingClientRect(); const r2 = cardTo.getBoundingClientRect();
+        const x1 = r1.left - rect.left + r1.width / 2; const y1 = r1.top - rect.top + r1.height / 2;
+        const x2 = r2.left - rect.left + r2.width / 2; const y2 = r2.top - rect.top + r2.height / 2;
+
+        connectorCtx.beginPath(); connectorCtx.moveTo(x1, y1); connectorCtx.lineTo(x2, y2);
+        connectorCtx.strokeStyle = '#8b5cf6'; connectorCtx.lineWidth = 2.5; connectorCtx.stroke();
+      });
+
+      events.forEach(evt => {
+        const card = document.getElementById(evt.id); if (!card || card.classList.contains('filtered-out')) return;
+        const node = visibleNodesMap[evt.id]; const cardRect = card.getBoundingClientRect();
+        const startX = cardRect.left - rect.left + cardRect.width / 2; const startY = cardRect.bottom - rect.top;
+        const endX = node ? node.screenX : startX; const endY = rect.height;
+
+        connectorCtx.beginPath(); connectorCtx.moveTo(startX, startY);
+        connectorCtx.bezierCurveTo(startX, startY + (endY - startY) * 0.5, endX, startY + (endY - startY) * 0.5, endX, endY);
+        connectorCtx.strokeStyle = node ? node.color : '#38bdf8'; connectorCtx.lineWidth = (evt.id === selectedDocId) ? 3 : 1.5;
+        connectorCtx.setLineDash([4, 4]); connectorCtx.stroke(); connectorCtx.setLineDash([]);
+      });
+    }
+
+    function autoSnapVisibleCards() {
+      if (isCarouselMode) return;
+      const visibleIds = Object.keys(visibleNodesMap);
+      const tabletopRect = tabletop.getBoundingClientRect();
+
+      events.forEach(evt => {
+        const card = document.getElementById(evt.id); if (!card) return;
+        const isTagMatch = (currentFilterTag === "ALL" || evt.tags.includes(currentFilterTag));
+        const isSearchMatch = isEventMatchingSearch(evt, searchQuery);
+        card.classList.toggle('filtered-out', !(isTagMatch && isSearchMatch));
+      });
+
+      if (!isSnapLocked || visibleIds.length === 0) return drawConnectors();
+
+      visibleIds.forEach((id, idx) => {
+        const card = document.getElementById(id); const node = visibleNodesMap[id];
+        if (!card || !node) return;
+        const cardWidth = card.getBoundingClientRect().width;
+        let targetLeft = node.screenX - (cardWidth / 2);
+        if (targetLeft < 20) targetLeft = 20;
+        if (targetLeft + cardWidth > tabletopRect.width - 20) targetLeft = tabletopRect.width - cardWidth - 20;
+
+        card.style.left = targetLeft + 'px'; card.style.top = (tabletopRect.height - 240 - ((idx % 2) * 40)) + 'px';
+        const eventItem = events.find(item => item.id === id);
+        if (eventItem) { eventItem.customX = targetLeft; eventItem.customY = parseFloat(card.style.top); }
+      });
+      drawConnectors();
+    }
+
+    snapBtn.addEventListener('click', autoSnapVisibleCards);
+
+    saveBtn.addEventListener('click', () => {
+      let htmlContent = document.documentElement.outerHTML;
+      htmlContent = htmlContent.replace(/let events = \[[\s\S]*?\];/, `let events = ${JSON.stringify(events, null, 2)};`);
+      const blob = new Blob([htmlContent], { type: 'text/html' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `timeline-workspace-${Date.now()}.html`;
+      a.click(); URL.revokeObjectURL(a.href);
+    });
+
+    function setupCanvas() {
+      const containerWidth = scrollContainer.clientWidth;
+      const effectiveWidth = containerWidth * zoomLevel;
+      canvas.style.width = effectiveWidth + 'px'; canvas.style.height = scrollContainer.clientHeight + 'px';
+      canvas.width = effectiveWidth * (window.devicePixelRatio || 1); canvas.height = scrollContainer.clientHeight * (window.devicePixelRatio || 1);
+      ctx.resetTransform(); ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+      drawTimeline();
+    }
+
+    function drawTimeline() {
+      const effectiveWidth = parseFloat(canvas.style.width) || scrollContainer.clientWidth;
+      const height = scrollContainer.clientHeight;
+      ctx.clearRect(0, 0, effectiveWidth, height);
+
+      const activeEvents = events.filter(e => (currentFilterTag === "ALL" || e.tags.includes(currentFilterTag)) && isEventMatchingSearch(e, searchQuery));
+      if (activeEvents.length === 0) { visibleNodesMap = {}; autoSnapVisibleCards(); return; }
+
+      const paddingX = 120; const centerY = height / 2 + 10;
+      const timestamps = activeEvents.map(e => new Date(e.timestamp).getTime());
+      const minTime = Math.min(...timestamps); const maxTime = Math.max(...timestamps);
+      const timeRange = Math.max(maxTime - minTime, 3600000);
+
+      nodePositions = []; visibleNodesMap = {};
+      ctx.beginPath(); ctx.moveTo(paddingX, centerY); ctx.lineTo(effectiveWidth - paddingX, centerY);
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 3; ctx.stroke();
+
+      activeEvents.forEach((evt) => {
+        const progress = (new Date(evt.timestamp).getTime() - minTime) / timeRange;
+        const x = paddingX + progress * (effectiveWidth - (paddingX * 2));
+        const screenX = x - scrollContainer.scrollLeft;
+        const primaryTagColor = evt.tags.length ? getTagColor(evt.tags[0]) : evt.color;
+
+        if (screenX >= 0 && screenX <= scrollContainer.clientWidth) {
+          visibleNodesMap[evt.id] = { screenX, screenY: centerY, color: primaryTagColor };
+        }
+        nodePositions.push({ x, y: centerY, event: evt });
+
+        ctx.beginPath(); ctx.moveTo(x, centerY); ctx.lineTo(x, centerY - 22);
+        ctx.strokeStyle = primaryTagColor; ctx.lineWidth = (evt.id === selectedDocId) ? 3 : 1.5; ctx.stroke();
+      });
+
+      nodePositions.forEach((node, idx) => {
+        const isHovered = idx === hoveredNodeIndex; const isSelected = node.event.id === selectedDocId;
+        const radius = isSelected ? 9 : (isHovered ? 8 : 6);
+        const nodeColor = node.event.tags.length ? getTagColor(node.event.tags[0]) : node.event.color;
+
+        ctx.beginPath(); ctx.arc(node.x, node.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = nodeColor; ctx.fill(); ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+      });
+
+      autoSnapVisibleCards();
+    }
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left; const mouseY = e.clientY - rect.top;
+      let found = -1;
+      nodePositions.forEach((node, idx) => { if (Math.hypot(mouseX - node.x, mouseY - node.y) < 20) found = idx; });
+      if (found !== hoveredNodeIndex) { hoveredNodeIndex = found; drawTimeline(); }
+    });
+
+    canvas.addEventListener('click', () => { if (hoveredNodeIndex !== -1) highlightDocCard(nodePositions[hoveredNodeIndex].event.id); });
+    window.addEventListener('resize', () => { setupCanvas(); drawConnectors(); });
+
+    renderAllDocuments(); updateTagFilterDropdown(); setupCanvas();
+  </script>
+</body>
+</html>
